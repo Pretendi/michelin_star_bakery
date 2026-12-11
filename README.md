@@ -76,6 +76,30 @@ To find the same run before and after a crash:
 - **Terminal:** `diagrid workflow list --id michelin-brigade-dev`.
 - **Console:** Diagrid Console → Monitor → Workflows shows each workflow's custom status, e.g. `⏸ authority: waiting on gold_leaf_approved`.
 
+## Bonus: pause and resume
+
+The run **pauses for human approval and resumes the same run when it arrives.**
+- **The pause:** the Pantry's agent stops on $200 of gold leaf against a $60 budget (`report_blocked`, class *authority*). Its workflow waits on an external event, holding no process and spending no tokens. Diagrid shows the custom status `⏸ authority: waiting on gold_leaf_approved`.
+- **The resume:** `uv run kitchen approve` raises the event. The same instance (`<run>-pantry`) wakes, buys the gold leaf once, and the order carries on.
+
+The couple's answer (ambiguity), the egg delivery (depletion) and the new thermometer (fault) work the same way.
+
+## Diagrid features used
+
+| Feature | Where |
+| --- | --- |
+| Workflows, and child workflows | `chef_workflow` starts one `station_workflow` per station; each CrewAI turn is a child (`bakery/kitchen.py`) |
+| The CrewAI durable agent runner | Every LLM call and tool call is a durable step (`diagrid.agent.crewai`; `Runner` in `bakery/durable.py`) |
+| External events | `wake` per station, and `world` for the chef (`_suspend`, `chef_workflow`) |
+| Durable timers | Cooling and chilling (`when_all(create_timer(...))` in `_suspend`) |
+| Waits with a timeout | Fault retry: `wait_for_external_event("wake", timeout=...)` |
+| Retry policies | `RETRY` on every activity that touches the world |
+| Custom status | Every workflow, e.g. `⏸ authority: waiting on gold_leaf_approved` |
+| Replay after a kill | The recovery test: [docs/recovery_test.md](docs/recovery_test.md) |
+| Workflow history | `kitchen proof` reads completed steps from it (`bakery/kitchen_cli.py`) |
+| Agent registry | All 10 CrewAI agents (`Runner.register_brigade`) |
+| State store | On Nasiko, the world graph is saved to `kvstore` and restored on start-up (`bakery/world.py`) |
+
 ## Where state lives
 
 | State | Where |
@@ -92,7 +116,14 @@ To find the same run before and after a crash:
 - **Nasiko:** A2A deployment. One chat message is one order.
 - **NVL:** the live graph page.
 
-Built on the Diagrid / Nasiko / Relate hackathon starter.
+Built on the Diagrid / Nasiko / Relate hackathon starter. MIT licensed (see `LICENSE`); NVL is proprietary, so it's built locally by `scripts/build_nvl.sh` and never committed.
+
+## Tests
+
+`uv run pytest` runs 35 tests: the starter's, plus our own in `tests/test_kitchen.py`. Ours cover:
+- the DNF algebra;
+- verdict validation (unknown class, unknown condition, anti-spin, discharge, and LLM failure falling back to the house rule);
+- the world graph offline: the wake query wakes exactly the waiting station, no wake-up is lost, a step done twice makes one batch, and stale runs are refused.
 
 ## Known limits
 

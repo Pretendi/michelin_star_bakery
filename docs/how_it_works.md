@@ -167,8 +167,15 @@ Relate has two hard limits, both confirmed by testing:
 
 ## Gaps you should know before judges ask
 
+Since this was written:
+- Each fault retry is counted once per suspension (a retry counter, not new suspensions).
+- **Discharge is live** on every LLM stop: a station can never wait on what it controls itself. This caught a real deadlock, where the oven waited on the oven it held.
+- Every suspension is logged in the graph.
+- A worker restart on an unfinished order is logged as a host failure.
+
+Still open:
+
 - **The DNF algebra isn't wired in yet.** `product`, `union`, `discharge` and `cheapest` exist and are pure, but nothing combines the children's blocks up to the chef. So the root-level "this is what only people can provide" isn't computed live. Station needs are currently one AND-group, except when the LLM returns alternatives.
-- **Each fault retry counts as a suspension.** That's why the caramelier showed 36.
 - **The class comes from the first unmet condition.** That's a heuristic: a station blocked on both a fault and a dependency reports whichever it checks first.
 - **The wake query can't see derived conditions until they're recomputed.** Every write path calls `_refresh_derived`, but any new write path has to do the same.
 

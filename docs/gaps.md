@@ -51,7 +51,7 @@ The full local loop works on Diagrid: all 8 classes and a crash, completed, with
   - It's unclear whether the graph page can be reached on Nasiko.
   - Sending events from the laptop to a different Diagrid identity is untested.
   - A full run takes about 5 minutes, which equals the 300 s chat-turn timeout.
-- [ ] **`AgentCard.json` still describes the Orbital Pizza agent.**
+- [x] **Fixed: `AgentCard.json` describes the brigade.**
 
 ## NVL (the graph page) and the reel
 
@@ -67,9 +67,9 @@ The full local loop works on Diagrid: all 8 classes and a crash, completed, with
 ## Evidence and docs
 
 - [ ] **No token ledger.** "0 tokens while blocked" is true by construction, but there's no number to show for it.
-- [ ] **No README.**
-- [ ] **`docs/how_it_works.md` is slightly out of date:** it still lists fault-retry counting and discharge as gaps, though both are now fixed.
-- [ ] **No tests for our code** (`dnf`, `world`).
+- [x] **Fixed: README**, with run steps, the recovery test, stored state, Diagrid features, tests and known limits.
+- [x] **Fixed: `docs/how_it_works.md` refreshed.** Was out of date: it still lists fault-retry counting and discharge as gaps, though both are now fixed.
+- [x] **Fixed: 14 tests for our own code** (`tests/test_kitchen.py`, 35 in total).
 
 ---
 
