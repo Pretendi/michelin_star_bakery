@@ -8,7 +8,7 @@
     "organization": "michelin_star_bakery",
     "url": "https://github.com/Pretendi/michelin_star_bakery"
   },
-  "version": "0.5.0",
+  "version": "0.5.1",
   "capabilities": {
     "streaming": true,
     "pushNotifications": false,
