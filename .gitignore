@@ -14,3 +14,10 @@ data/*.scratch.rl
 web/graph.json
 data/*.rl
 web/vendor/
+
+# Private working notes and hackathon materials (kept local)
+docs/points_maxxing*.md
+docs/video_script.md
+docs/*.jpeg
+# Runtime output
+data/proof/
