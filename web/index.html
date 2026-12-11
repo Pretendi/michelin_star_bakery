@@ -147,6 +147,7 @@ let shownNodes = new Set(), shownRels = new Set();
 function render(snap) {
   if (snap.run !== lastRun) {   // a new order: start the picture over
     nvl.removeNodesWithIds([...shownNodes]); shownNodes = new Set(); shownRels = new Set(); seen.clear(); lastRun = snap.run;
+    nvl.setLayout("forceDirected");   // lay the new order out, then freeze it (below)
   }
   const nodes = [], ids = new Set();
   for (const n of snap.nodes) {
@@ -166,7 +167,11 @@ function render(snap) {
   const fresh = nodes.some((n) => !shownNodes.has(n.id));
   nvl.addAndUpdateElementsInGraph(nodes, rels);
   shownNodes = ids; shownRels = rids;
-  if (fresh) { setTimeout(() => nvl.fit([...ids]), 600); setTimeout(() => nvl.fit([...ids]), 3000); }
+  if (fresh) {
+    // Let the force layout settle, then freeze it: the picture holds still while states change.
+    setTimeout(() => nvl.fit([...ids]), 600);
+    setTimeout(() => { nvl.setLayout("free"); nvl.fit([...ids]); }, 3500);
+  }
   sidebar(snap);
 }
 
