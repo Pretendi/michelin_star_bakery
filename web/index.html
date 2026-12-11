@@ -23,6 +23,12 @@
   #offline { position: absolute; inset: 16px 16px auto 16px; display: none; padding: 10px 14px; border-radius: 8px;
              background: #3b1d20; color: #ffd6d8; border: 1px solid #6b2a2f; font-weight: 600; z-index: 2; }
   #offline.on { display: block; }
+  #labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+  #labels div { position: absolute; transform: translate(-50%, 0); white-space: nowrap; text-align: center;
+                font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 6px #000; color: var(--text); line-height: 1.15; }
+  #labels .agent { font-size: 17px; transform: translate(-50%, -50%); }
+  #labels .agent small { display: block; font-size: 13px; font-weight: 700; color: #b9cdff; }
+  #labels .world { font-size: 13px; font-weight: 600; color: #cfd5e1; }
   #legend { position: absolute; left: 12px; bottom: 12px; z-index: 2; background: rgba(23,26,33,.92); border: 1px solid var(--line);
             border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.5; display: grid; grid-template-columns: auto auto; gap: 2px 18px; }
   #legend h4 { grid-column: 1 / -1; margin: 4px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -62,6 +68,7 @@
 </header>
 <main>
   <div id="graph">
+    <div id="labels"></div>
     <div id="legend" aria-label="Legend">
       <h4>Agents</h4>
       <span><i style="background:var(--queued)"></i>queued</span>
@@ -100,6 +107,9 @@ const CLASSES = [
   ["contention", "Is it free?"], ["depletion", "Is there any?"], ["fault", "Does it work?"], ["ambiguity", "Do I know?"],
   ["authority", "May I?"], ["dependency", "Is it time?"], ["revision", "Is it still wanted?"], ["host_failure", "Am I alive?"],
 ];
+const qs = new URLSearchParams(location.search);
+const AGENT_SIZE = +(qs.get("node") || 100), SMALL_SCALE = +(qs.get("small") || 1.7);
+const labelText = new Map();   // node id -> { html, cls }: drawn by our own label layer, readable at any zoom
 const seen = new Set();       // classes that have happened in this run
 let wasDown = false;
 let lastRun = null;
@@ -112,10 +122,10 @@ const nvl = new NVL(document.getElementById("graph"), [], [], {
 function nodeStyle(n) {
   const p = n.props, L = n.labels;
   if (L.includes("Agent")) {
-    const cap = p.state === "suspended" && p.cls ? `${p.name}\n⏸ ${p.cls}` : p.name;
-    return { size: p.id === "chef" ? 64 : 52, color: css(`--${p.state}`) || css("--queued"), captions: [{ value: cap }], captionSize: 2 };
+    labelText.set(n.id, { cls: "agent", html: esc(p.name) + (p.state === "suspended" && p.cls ? `<small>⏸ ${esc(p.cls)}</small>` : "") });
+    return { size: (p.id === "chef" ? 1.25 : 1) * AGENT_SIZE, color: css(`--${p.state}`) || css("--queued") };
   }
-  const below = (size, color, value) => ({ size, color, captions: [{ value }], captionAlign: "bottom", captionSize: 2 });
+  const below = (size, color, value) => { labelText.set(n.id, { cls: "world", html: esc(value), r: size * SMALL_SCALE }); return { size: size * SMALL_SCALE, color }; };
   if (L.includes("Condition")) return below(22, p.value ? css("--true") : css("--false"), p.label);
   if (L.includes("Couple") || L.includes("Supplier")) return below(34, css("--person"), p.name);
   if (L.includes("Machine")) return below(28, css("--machine"), p.name);
@@ -156,7 +166,7 @@ function render(snap) {
   const fresh = nodes.some((n) => !shownNodes.has(n.id));
   nvl.addAndUpdateElementsInGraph(nodes, rels);
   shownNodes = ids; shownRels = rids;
-  if (fresh) setTimeout(() => nvl.fit([...ids]), 600);
+  if (fresh) { setTimeout(() => nvl.fit([...ids]), 600); setTimeout(() => nvl.fit([...ids]), 3000); }
   sidebar(snap);
 }
 
@@ -207,6 +217,28 @@ async function poll() {
   setTimeout(poll, 700);
 }
 poll();
+
+// Our own labels, positioned over NVL's nodes every frame (NVL's canvas captions vanish when zoomed out).
+const layer = document.getElementById("labels");
+const els = new Map();
+function drawLabels() {
+  const scale = nvl.getScale();
+  const live = new Set();
+  for (const node of nvl.getNodes()) {
+    const t = labelText.get(node.id), c = node.clientPosition;
+    if (!t || !c || !shownNodes.has(node.id)) continue;
+    live.add(node.id);
+    let el = els.get(node.id);
+    if (!el) { el = document.createElement("div"); layer.appendChild(el); els.set(node.id, el); }
+    if (el.dataset.html !== t.html) { el.innerHTML = t.html; el.dataset.html = t.html; el.className = t.cls; }
+    const dy = t.cls === "world" ? (t.r / 2) * scale + 3 : 0;
+    el.style.left = `${c.x}px`;   // clientPosition is relative to the graph container
+    el.style.top = `${c.y + dy}px`;
+  }
+  for (const [id, el] of els) if (!live.has(id)) { el.remove(); els.delete(id); }
+  requestAnimationFrame(drawLabels);
+}
+requestAnimationFrame(drawLabels);
 </script>
 </body>
 </html>
