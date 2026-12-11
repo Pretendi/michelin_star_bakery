@@ -137,6 +137,7 @@ function sidebar(snap) {
   const order = ["chef", "choux_piper", "oven", "creme", "filler", "pantry", "decorator", "front_of_house", "caramelier", "assembler"];
   agents.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   for (const a of agents) if (a.cls) seen.add(a.cls);
+  for (const n of snap.nodes) if (n.labels.includes("Suspension")) seen.add(n.props.cls);
   if (wasDown) seen.add("host_failure");
   document.getElementById("stations").innerHTML = agents.map((a) => `
     <div class="station">

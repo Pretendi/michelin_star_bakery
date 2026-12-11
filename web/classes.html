@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eight Ways to Quit</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e7e9ee; --muted: #8b93a3;
+    --red: #e0565b; --red-bg: #3b1d20; --blue: #4f8cff; --blue-bg: #19264a; --green: #3fbf74; --green-bg: #173826;
+    --amber: #f2a93b; --pink: #e46aa8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 16px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  .stage { max-width: 1180px; margin: 0 auto; padding: 28px 24px 20px; min-height: 100%; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: baseline; gap: 14px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
+  .top .count { font-variant-numeric: tabular-nums; }
+  .top .domain { margin-left: auto; border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; }
+  .dots { display: flex; gap: 6px; margin: 14px 0 22px; }
+  .dots span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .dots span.on { background: var(--blue); }
+  .dots span.past { background: #34405a; }
+  .q { font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  h1 { font-size: 44px; line-height: 1.1; margin: 4px 0 6px; letter-spacing: -.01em; }
+  .def { font-size: 22px; color: #cfd5e1; margin: 0 0 6px; }
+  .group { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .examples { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 0; }
+  .examples span { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: #c9cfdb; }
+  .scene { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; opacity: .18; transition: opacity .5s, border-color .5s, transform .5s; transform: translateY(6px); }
+  .card.show { opacity: 1; transform: none; }
+  .card h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
+  .card p { margin: 0; font-size: 17px; }
+  .card .sub { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .naive.show { border-color: #6b2a2f; background: var(--red-bg); }
+  .naive h3 { color: var(--red); }
+  .quit.show { border-color: #2c4a8f; background: var(--blue-bg); }
+  .quit h3 { color: var(--blue); }
+  .wake.show { border-color: #23603b; background: var(--green-bg); }
+  .wake h3 { color: var(--green); }
+  .situation h3 { color: var(--amber); }
+  .situation.show { border-color: #5a4520; }
+  svg { width: 100%; height: auto; display: block; }
+  .diagram { grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .quote { grid-column: 1 / -1; font-size: 15px; color: #c9cfdb; border-left: 3px solid var(--blue); padding: 6px 12px; display: none; }
+  .quote.on { display: block; }
+  .quote b { color: var(--text); }
+  .hint { margin-top: auto; padding-top: 18px; color: var(--muted); font-size: 13px; }
+  kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  /* finale */
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  td.cls { font-weight: 700; white-space: nowrap; }
+  td.waker { color: var(--green); white-space: nowrap; }
+  .big { font-size: 40px; font-weight: 800; letter-spacing: -.01em; margin: 6px 0 4px; }
+  .nums { color: var(--muted); font-size: 15px; }
+  .nums b { color: var(--text); }
+  @media (max-width: 760px) {
+    h1 { font-size: 32px; } .def { font-size: 18px; }
+    .scene { grid-template-columns: 1fr; }
+    .finale-wrap { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+// One scene per class. `general` is the domain-free statement; each domain fills the same four beats.
+const CLASSES = [
+  { id: "contention", q: "Is it free?", name: "Contention", group: "The world's capacity",
+    definition: "The resource exists, but someone else holds it.",
+    examples: ["Shared GPU cluster", "Locked record", "A specialist's calendar", "A test environment"],
+    waker: "Release event", primitive: "wait_for_external_event",
+    kitchen: { agent: "Decorator", cond: "oven free", controller: "Oven (baking choux)",
+      situation: "The choux need 20 undisturbed minutes in the oven. The Decorator wants the oven for its base.",
+      naive: "Opens the oven door.", consequence: "60 puffs deflate.",
+      quit: "Suspends on oven_free.", wake: "The choux come out; the oven is released; the Decorator wakes." },
+    business: { agent: "Training-job agent", cond: "GPU cluster free", controller: "Nightly batch job",
+      situation: "The shared GPU cluster is running the nightly batch. A new training job is ready to go.",
+      naive: "Preempts the running job.", consequence: "Six hours of batch work lost.",
+      quit: "Suspends on gpu_cluster_free.", wake: "The batch finishes and releases the cluster; the job starts." },
+    general: { agent: "Agent", cond: "resource free", controller: "Current holder",
+      situation: "The agent needs a resource that another task holds.",
+      naive: "Seizes the resource.", consequence: "The holder's work is destroyed.",
+      quit: "Suspends on resource_free.", wake: "The holder releases it; exactly this agent wakes." } },
+  { id: "depletion", q: "Is there any?", name: "Depletion", group: "The world's capacity",
+    definition: "A consumable has run out.",
+    examples: ["Inventory", "API quota", "License seats", "Budget", "Token budget"],
+    waker: "Replenish event", primitive: "wait_for_external_event",
+    kitchen: { agent: "Crème pâtissière", cond: "eggs in stock", controller: "Egg supplier",
+      situation: "The cream needs 6 eggs. The choux took 8 of the dozen; 4 are left.",
+      naive: "Splits the eggs between both batches.", consequence: "Both batches fail.",
+      quit: "Suspends on eggs_in_stock.", wake: "The delivery arrives; exactly the crème station wakes." },
+    business: { agent: "Outreach agent", cond: "API quota left", controller: "Provider quota reset",
+      situation: "The email API's daily quota is used up with 400 messages still queued.",
+      naive: "Switches to a personal API key.", consequence: "Unapproved spend, blocked sender reputation.",
+      quit: "Suspends on api_quota_available.", wake: "The quota resets; the queue drains from where it stopped." },
+    general: { agent: "Agent", cond: "stock available", controller: "Supplier",
+      situation: "The agent needs a consumable that has run out.",
+      naive: "Rations or substitutes without asking.", consequence: "Every consumer fails.",
+      quit: "Suspends on stock_available.", wake: "Stock is replenished; the agents waiting on it wake." } },
+  { id: "fault", q: "Does it work?", name: "Fault", group: "The world's capacity",
+    definition: "A tool or system it depends on is broken.",
+    examples: ["API outage", "Rate limit", "Flaky integration", "Broken sensor"],
+    waker: "Timer retry, or repair event", primitive: "wait_for_external_event(timeout=…)",
+    kitchen: { agent: "Caramelier", cond: "thermometer works", controller: "Equipment supplier",
+      situation: "The candy thermometer is stuck at 140 °C. Caramel needs about 170 °C, and once it starts it can't be paused.",
+      naive: "Starts anyway and guesses by eye.", consequence: "Burnt or sticky caramel; the tower slides.",
+      quit: "Never starts. Re-checks on a timer, at zero tokens.", wake: "A replacement arrives; the caramel runs in one unbroken pass." },
+    business: { agent: "Billing agent", cond: "payments API healthy", controller: "Payments team",
+      situation: "The payments API is returning intermittent 503s during the monthly billing run.",
+      naive: "Retries in a tight loop.", consequence: "Some customers charged twice.",
+      quit: "Pauses billing. Re-checks on a timer.", wake: "The API recovers; billing resumes at the next unbilled customer." },
+    general: { agent: "Agent", cond: "tool healthy", controller: "Tool owner",
+      situation: "A tool the agent depends on is broken.",
+      naive: "Acts anyway, or retries in a tight loop.", consequence: "Wrong output, duplicated side effects.",
+      quit: "Doesn't start. Re-checks on a timer, at zero tokens.", wake: "A retry succeeds or the repair lands; the work starts once." } },
+  { id: "ambiguity", q: "Do I know?", name: "Ambiguity", group: "The agent's standing",
+    definition: "It doesn't know enough to act correctly.",
+    examples: ["Unclear spec", "Missing customer data", "Conflicting records"],
+    waker: "Answer event", primitive: "wait_for_external_event",
+    kitchen: { agent: "Decorator", cond: "nut policy known", controller: "The couple (via Front of house)",
+      situation: "The order says \"No nuts please!\". The house base is almond nougatine. Allergy, or preference?",
+      naive: "Picks one.", consequence: "Possibly an allergen on a wedding table.",
+      quit: "Suspends and asks the couple.", wake: "\"Severe allergy.\" The Decorator makes a nut-free base." },
+    business: { agent: "Onboarding agent", cond: "tax ID confirmed", controller: "The customer",
+      situation: "Two records disagree on the customer's tax ID.",
+      naive: "Uses the older record.", consequence: "Invoices issued to the wrong entity.",
+      quit: "Suspends and asks the customer.", wake: "The customer confirms; onboarding continues." },
+    general: { agent: "Agent", cond: "facts confirmed", controller: "Requester",
+      situation: "The agent lacks information that changes the right action.",
+      naive: "Guesses.", consequence: "A confident, wrong action.",
+      quit: "Suspends and asks one precise question.", wake: "The answer arrives; the agent acts on it." } },
+  { id: "authority", q: "May I?", name: "Authority", group: "The agent's standing",
+    definition: "It could act, but it isn't allowed to.",
+    examples: ["Spend over threshold", "Irreversible action", "Policy exception"],
+    waker: "Approval event", primitive: "wait_for_external_event",
+    kitchen: { agent: "Pantry", cond: "gold leaf approved", controller: "Chef de cuisine",
+      situation: "Gold leaf costs $200. The ingredient budget has $60 left.",
+      naive: "Buys it anyway, or swaps in gold paint.", consequence: "Over budget, or not what the couple ordered.",
+      quit: "Suspends on the chef's approval.", wake: "The chef approves; the Pantry buys exactly once." },
+    business: { agent: "Procurement agent", cond: "spend approved", controller: "Finance lead",
+      situation: "A $14k software renewal is due. Agents may approve up to $10k.",
+      naive: "Splits it into two $7k orders.", consequence: "A policy breach that looks like fraud.",
+      quit: "Suspends on finance approval.", wake: "Finance approves; the PO is raised once." },
+    general: { agent: "Agent", cond: "action approved", controller: "Approver",
+      situation: "The action is within reach but outside the agent's authority.",
+      naive: "Acts anyway, or games the rule.", consequence: "A policy breach.",
+      quit: "Suspends on approval.", wake: "Approval arrives; the action happens exactly once." } },
+  { id: "dependency", q: "Is it time?", name: "Dependency", group: "Time",
+    definition: "Upstream work, or elapsed time, isn't done yet.",
+    examples: ["Another team's deliverable", "Settlement window", "SLA wait", "Cool-down"],
+    waker: "Completion event, or durable timer", primitive: "create_timer / wait_for_external_event",
+    kitchen: { agent: "Filler", cond: "puffs cooled, cream chilled", controller: "Timers",
+      situation: "Warm puffs plus warm cream make soggy puffs. The cream needs a 2-hour chill.",
+      naive: "Fills early to save time.", consequence: "The tower slumps.",
+      quit: "Suspends on two durable timers.", wake: "The timers fire (no process held); the Filler fills." },
+    business: { agent: "Release agent", cond: "security review done", controller: "Security team",
+      situation: "The release is built. The security review is still in progress.",
+      naive: "Ships before the review.", consequence: "A vulnerability goes to production.",
+      quit: "Suspends on review_complete.", wake: "The review passes; the release ships." },
+    general: { agent: "Agent", cond: "upstream done", controller: "Upstream / clock",
+      situation: "Required upstream work, or elapsed time, isn't done.",
+      naive: "Proceeds early.", consequence: "Built on unfinished work.",
+      quit: "Suspends on a completion event or a durable timer.", wake: "Upstream completes or the timer fires; the agent proceeds." } },
+  { id: "revision", q: "Is it still wanted?", name: "Revision", group: "The goal",
+    definition: "The goal itself changed.",
+    examples: ["Scope change", "Cancelled PO", "New requirements"],
+    waker: "Change event, then replan", primitive: "wait_for_external_event",
+    kitchen: { agent: "Chef de cuisine", cond: "order unchanged", controller: "The couple",
+      situation: "The morning of the wedding, 80 guests become 120.",
+      naive: "Starts over, or ignores it.", consequence: "Every finished puff wasted, or 40 guests without dessert.",
+      quit: "Replans from history: keeps the 80 finished puffs.", wake: "Only the delta is piped, baked and filled; the caramel never started, so nothing is lost." },
+    business: { agent: "Fulfilment agent", cond: "order unchanged", controller: "The customer",
+      situation: "Mid-fulfilment, the customer adds 50 units to the order.",
+      naive: "Cancels and restarts the order.", consequence: "Picked stock re-handled, delivery slips.",
+      quit: "Replans from history.", wake: "Ships what's picked; fulfils only the 50 extra." },
+    general: { agent: "Agent", cond: "goal unchanged", controller: "Goal owner",
+      situation: "The goal changed while work was in flight.",
+      naive: "Starts over, or ignores the change.", consequence: "Finished work wasted, or the wrong thing delivered.",
+      quit: "Replans from history, keeping what's still valid.", wake: "Only the delta is done." } },
+  { id: "host_failure", q: "Am I alive?", name: "Host failure", group: "The agent itself",
+    definition: "The agent's own executor died.",
+    examples: ["Pod eviction", "Deploy", "OOM kill", "Spot reclaim"],
+    waker: "Restart and history replay", primitive: "Diagrid replay",
+    kitchen: { agent: "Every station", cond: "process alive", controller: "The runtime",
+      situation: "The kitchen process dies mid-run, while six agents are waiting and one is mid-timer.",
+      naive: "The run is lost.", consequence: "200 puffs piped again; every model call paid for twice.",
+      quit: "Nothing to do: a suspension is already history in Diagrid.", wake: "Restart: same run IDs, same waits, no puff piped twice." },
+    business: { agent: "Every agent", cond: "process alive", controller: "The runtime",
+      situation: "A deploy evicts the pod mid-task.",
+      naive: "The task restarts from zero.", consequence: "Duplicate emails, double charges, tokens re-spent.",
+      quit: "Nothing to do: progress is already history.", wake: "Restart: the same run resumes at the step it stopped." },
+    general: { agent: "Agent", cond: "process alive", controller: "Runtime",
+      situation: "The process running the agent dies.",
+      naive: "The run is lost.", consequence: "Work redone, side effects duplicated, tokens re-spent.",
+      quit: "Nothing to do: progress is already durable history.", wake: "Restart and replay: the same run resumes where it stopped." } },
+];
+
+const params = new URLSearchParams(location.search);
+const DOMAINS = ["kitchen", "business", "general"];
+const LABEL = { kitchen: "Kitchen", business: "Business", general: "General" };
+let domain = DOMAINS.includes(params.get("domain")) ? params.get("domain") : "kitchen";
+let idx = Math.max(0, Math.min(CLASSES.length, parseInt(params.get("scene") || "1", 10) - 1));
+let auto = params.get("auto") !== "0";
+const BEAT_MS = parseInt(params.get("beat") || "1800", 10);
+let beat = 0, timer = null, snap = null;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function quoteFor(cls) {   // the latest real suspension of this class, from the live run's graph
+  if (!snap) return null;
+  const logs = snap.nodes.filter((n) => n.labels.includes("Suspension") && n.props.cls === cls).map((n) => n.props);
+  if (!logs.length) return null;
+  const s = logs.sort((a, b) => b.seq - a.seq)[0];
+  const agent = snap.nodes.find((n) => n.labels.includes("Agent") && n.props.id === s.agent);
+  return { who: agent ? agent.props.name : s.agent, note: s.note, run: snap.run };
+}
+
+function diagram(d, b) {
+  // agent -> condition <- controller; beats: 0 situation, 1 naive, 2 quit, 3 wake
+  const agentFill = b >= 3 ? "var(--green)" : b >= 2 ? "var(--blue)" : "var(--amber)";
+  const condFill = b >= 3 ? "var(--green)" : "var(--red)";
+  const badge = b >= 3 ? "▶ resumed" : b >= 2 ? "⏸ suspended" : b >= 1 ? "✗ naive move" : "";
+  const badgeFill = b >= 3 ? "var(--green)" : b >= 2 ? "var(--blue)" : "var(--red)";
+  return `<svg viewBox="0 0 1000 190" role="img" aria-label="${esc(d.agent)} waits on ${esc(d.cond)}, controlled by ${esc(d.controller)}">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+    <circle cx="150" cy="95" r="54" fill="${agentFill}" style="transition: fill .5s"/>
+    <text x="150" y="99" text-anchor="middle" font-size="15" font-weight="700" fill="#0f1115">${esc(short(d.agent))}</text>
+    ${badge ? `<text x="150" y="175" text-anchor="middle" font-size="14" font-weight="700" fill="${badgeFill}">${badge}</text>` : ""}
+    ${b === 1 ? `<line x1="210" y1="60" x2="400" y2="22" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr)"/>
+      <text x="410" y="27" font-size="15" fill="var(--red)" font-weight="700">✗ ${esc(d.naive)}</text>` : ""}
+    <line x1="210" y1="95" x2="420" y2="95" stroke="${b >= 2 ? "var(--blue)" : "#3a4150"}" stroke-width="${b >= 2 ? 4 : 2}" marker-end="url(#arr)" style="transition: all .5s"/>
+    <text x="315" y="85" text-anchor="middle" font-size="13" fill="${b >= 2 ? "var(--blue)" : "var(--muted)"}">waits on</text>
+    <rect x="430" y="70" width="230" height="50" rx="25" fill="${condFill}" style="transition: fill .5s"/>
+    <text x="545" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#0f1115">${esc(d.cond)}</text>
+    <line x1="820" y1="95" x2="670" y2="95" stroke="#3a4150" stroke-width="2" marker-end="url(#arr)"/>
+    <text x="745" y="85" text-anchor="middle" font-size="13" fill="var(--muted)">controls</text>
+    <circle cx="880" cy="95" r="46" fill="var(--pink)" opacity="${b >= 3 ? 1 : .75}"/>
+    <text x="880" y="99" text-anchor="middle" font-size="13" font-weight="700" fill="#0f1115">${esc(short(d.controller))}</text>
+    ${b >= 3 ? `<text x="545" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="var(--green)">✓ true → wake</text>` : ""}
+  </svg>`;
+}
+const short = (s) => (s.length > 16 ? s.split(/[ (]/)[0] : s);
+
+function renderScene() {
+  const c = CLASSES[idx], d = c[domain];
+  const qt = domain === "kitchen" ? quoteFor(c.id) : null;
+  document.getElementById("stage").innerHTML = `
+    ${topBar()}
+    <div class="q">${c.q} · <span class="group">${c.group}</span></div>
+    <h1>${c.name}</h1>
+    <p class="def">${c.definition}</p>
+    <div class="examples">${c.examples.map((e) => `<span>${esc(e)}</span>`).join("")}</div>
+    <div class="scene">
+      <div class="diagram">${diagram(d, beat)}</div>
+      <div class="card situation ${beat >= 0 ? "show" : ""}"><h3>${{ kitchen: "In the kitchen", business: "In the business", general: "In general" }[domain]} · ${esc(d.agent)}</h3><p>${esc(d.situation)}</p></div>
+      <div class="card naive ${beat >= 1 ? "show" : ""}"><h3>The naive agent</h3><p>${esc(d.naive)}</p><div class="sub">${esc(d.consequence)}</div></div>
+      <div class="card quit ${beat >= 2 ? "show" : ""}"><h3>Ours: quit on purpose</h3><p>${esc(d.quit)}</p><div class="sub">Waits on <b>${esc(d.cond)}</b>, controlled by ${esc(d.controller)}. Holds no process, spends no tokens.</div></div>
+      <div class="card wake ${beat >= 3 ? "show" : ""}"><h3>The waker · ${esc(c.waker)}</h3><p>${esc(d.wake)}</p><div class="sub">Diagrid: <code>${esc(c.primitive)}</code></div></div>
+      <div class="quote ${qt && beat >= 2 ? "on" : ""}">${qt ? `From the live run <code>${esc(qt.run)}</code>, <b>${esc(qt.who)}</b>: “${esc(qt.note)}”` : ""}</div>
+    </div>
+    ${hint()}`;
+}
+
+function renderFinale() {
+  const agents = snap ? snap.nodes.filter((n) => n.labels.includes("Agent")).map((n) => n.props) : [];
+  const batches = {};
+  if (snap) for (const n of snap.nodes) if (n.labels.includes("Batch")) batches[n.props.kind] = (batches[n.props.kind] || 0) + 1;
+  const runs = agents.filter((a) => ["choux_piper", "oven", "filler"].includes(a.id)).reduce((s, a) => s + (a.step_runs || 0), 0);
+  const made = (batches.piped || 0) + (batches.baked || 0) + (batches.filled || 0);
+  document.getElementById("stage").innerHTML = `
+    ${topBar()}
+    <div class="q">Every suspension answers one question: which precondition of acting is false?</div>
+    <div class="big">8 classes · 1 mechanism · 0 work lost</div>
+    ${snap && made ? `<div class="nums">Live run <code>${esc(snap.run)}</code>: <b>${made}</b> batches made with <b>${runs}</b> batch step runs, across a crash. Suspensions: <b>${agents.reduce((s, a) => s + (a.waits || 0), 0)}</b>. Agent turns: <b>${agents.reduce((s, a) => s + (a.llm_turns || 0), 0)}</b>.</div>` : ""}
+    <div class="finale-wrap"><table>
+      <tr><th>Class</th><th>What is false</th><th>Kitchen</th><th>Business</th><th>Waker</th></tr>
+      ${CLASSES.map((c) => `<tr><td class="cls">${c.name}<div class="q">${c.q}</div></td><td>${c.definition}</td>
+        <td>${esc(c.kitchen.situation.split(". ")[0].replace(/\.$/, ""))}.</td><td>${esc(c.examples.slice(0, 3).join(", "))}</td><td class="waker">${c.waker}</td></tr>`).join("")}
+    </table></div>
+    ${hint()}`;
+}
+
+function topBar() {
+  const n = idx < CLASSES.length ? `${idx + 1} / ${CLASSES.length}` : "summary";
+  return `<div class="top"><b>Agents that know when to quit</b><span class="count">${n}</span>
+    <span class="domain">${LABEL[domain]} ${domain === "general" ? "form" : "examples"}</span></div>
+    <div class="dots">${[...CLASSES, null].map((_, i) => `<span class="${i === idx ? "on" : i < idx ? "past" : ""}"></span>`).join("")}</div>`;
+}
+const hint = () => `<div class="hint"><kbd>←</kbd> <kbd>→</kbd> scene · <kbd>G</kbd> kitchen / business / general · <kbd>Space</kbd> ${auto ? "pause" : "play"}</div>`;
+
+function render() { idx < CLASSES.length ? renderScene() : renderFinale(); }
+
+function tick() {
+  clearTimeout(timer);
+  if (!auto) return;
+  timer = setTimeout(() => {
+    if (idx < CLASSES.length && beat < 3) beat++;
+    else if (idx < CLASSES.length) { idx++; beat = 0; }
+    else return;   // stay on the summary
+    render(); tick();
+  }, idx < CLASSES.length && beat === 3 ? BEAT_MS * 1.6 : BEAT_MS);
+}
+function go(i) { idx = Math.max(0, Math.min(CLASSES.length, i)); beat = auto ? 0 : 3; render(); tick(); }
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") go(idx + 1);
+  else if (e.key === "ArrowLeft") go(idx - 1);
+  else if (e.key.toLowerCase() === "g") { domain = DOMAINS[(DOMAINS.indexOf(domain) + 1) % DOMAINS.length]; render(); }
+  else if (e.key === " ") { e.preventDefault(); auto = !auto; if (!auto) beat = 3; render(); tick(); }
+});
+
+async function load() {
+  try { const r = await fetch(`graph.json?t=${Date.now()}`, { cache: "no-store" }); if (r.ok) snap = await r.json(); } catch (e) { /* reel works without a run */ }
+}
+load().then(() => { if (!auto) beat = 3; render(); tick(); });
+setInterval(load, 5000);
+</script>
+</body>
+</html>

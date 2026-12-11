@@ -120,6 +120,13 @@ def _refresh_derived() -> None:
         _set_condition(cond, n * BATCH_SIZE >= target > 0)
 
 
+def _log(agent: str, cls: str, note: str, needs: list[list[str]] | None = None) -> None:
+    """Every suspension, kept: the live page and the 8-class reel quote from it."""
+    n = _x("MATCH (s:Suspension) RETURN count(s) AS n")[0]["n"]
+    _x("CREATE (:Suspension {seq: $n, agent: $a, cls: $c, note: $note, needs: $needs, at: $at})",
+       n=n + 1, a=agent, c=cls, note=note, needs=json.dumps(needs or []), at=time.time())
+
+
 def _wake() -> list[str]:
     """Suspended agents with some term now fully true: mark them waking and
     return their workflow instance ids (the caller raises 'wake' on each)."""
@@ -226,6 +233,7 @@ def _suspend(station: str, instance: str, cls: str, needs: list[list[str]], note
         "a.instance = $i, a.waits = a.waits + 1",
         id=station, cls=cls, note=note, needs=json.dumps(needs), i=instance,
     )
+    _log(station, cls, note, needs)
     _x("MATCH (a:Agent {id: $id})-[w:WAITS_ON]->() DELETE w", id=station)
     for i, term in enumerate(needs):
         for c in term:
@@ -312,6 +320,7 @@ def _world_event(ev: dict[str, Any]) -> dict[str, Any]:
         _x("MATCH (a:Agent {id: 'chef'}) SET a.cls = 'revision', a.note = $n", n=f"replanning for {g} guests")
         wake = _commit({"puffs_cooled": False})
         narrate = f"The guest count changed to {g}. Target is now {target_puffs(g)} puffs."
+        _log("chef", "revision", f"Guests {g}: replan to {target_puffs(g)} puffs, keeping every finished batch.")
     elif kind == "done":
         wake = _wake()
     # Stations that finished but whose (derived) output a revision made false: run them again for the delta.
@@ -417,6 +426,10 @@ def world_event(ev: dict[str, Any]) -> dict[str, Any]:
 
 def chef_state(state: str, note: str) -> None:
     call(_exported(_chef_state), state, note)
+
+
+def log(agent: str, cls: str, note: str) -> None:
+    call(_exported(_log), agent, cls, note)
 
 
 def situation(station: str) -> dict[str, Any]:
