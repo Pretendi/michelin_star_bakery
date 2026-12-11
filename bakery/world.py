@@ -42,8 +42,26 @@ from .brigade import (
 
 log = logging.getLogger("bakery.world")
 
-WORLD_PATH = Path(os.environ.get("WORLD_PATH", "data/kitchen.rl")).resolve()
-SNAPSHOT_PATH = Path(os.environ.get("SNAPSHOT_PATH", "web/graph.json")).resolve()
+def _writable_dir(preferred: str) -> Path:
+    """`preferred` if this process can write there, else /dev/shm (Nasiko: read-only root, memory-backed /dev/shm)."""
+    p = Path(preferred).resolve()
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        if os.access(p, os.W_OK):
+            return p
+    except OSError:
+        pass
+    return Path("/dev/shm/kitchen")
+
+
+WORLD_PATH = Path(os.environ.get("WORLD_PATH") or _writable_dir("data") / "kitchen.rl").resolve()
+SNAPSHOT_PATH = Path(os.environ.get("SNAPSHOT_PATH") or _writable_dir("web") / "graph.json").resolve()
+# Where the graph lives in memory only (Nasiko), every committed change is also saved to
+# Diagrid's state store, synchronously, and restored on start-up: the graph then survives a
+# container restart exactly as far as Dapr's history does.
+PERSIST = os.environ.get("KITCHEN_PERSIST", "1" if str(WORLD_PATH).startswith("/dev/shm") else "0") == "1"
+STATE_STORE = os.environ.get("KITCHEN_STATE_STORE", "kvstore")
+STATE_KEY = f"kitchen-graph-{os.environ.get('DAPR_APP_ID', 'local')}"
 
 _q: queue.Queue[tuple[Callable[..., Any], tuple, Future]] = queue.Queue()
 _started = threading.Event()
@@ -54,6 +72,11 @@ def _loop() -> None:
     global _db
     WORLD_PATH.parent.mkdir(parents=True, exist_ok=True)
     _db = relate.Database(str(WORLD_PATH))
+    if PERSIST:
+        try:
+            _restore()
+        except Exception as e:  # start anyway: an empty kitchen is better than a crash loop
+            log.error("graph restore failed: %s", e)
     _started.set()
     while True:
         fn, args, fut = _q.get()
@@ -183,7 +206,7 @@ def _seed(run: str, order_text: str, guests: int) -> dict[str, Any]:
     _x("CREATE (r:Resource {name: 'oven'})")
     _x("MATCH (r:Resource {name: 'oven'}), (a:Agent {id: 'oven'}) CREATE (r)-[:HELD_BY]->(a)")
     _refresh_derived()
-    _export()
+    _export(persist=True)
     return {"run": run, "guests": guests, "target": target}
 
 
@@ -359,7 +382,50 @@ def _report() -> dict[str, Any]:
     return {"order": o, "agents": agents, "batches": batches}
 
 
-def _export() -> None:
+_http = None
+
+
+def _state_url() -> str:
+    return f"{os.environ['DAPR_HTTP_ENDPOINT'].rstrip('/')}/v1.0/state/{STATE_STORE}"
+
+
+def _state_client():
+    global _http
+    if _http is None:
+        import httpx
+
+        _http = httpx.Client(headers={"dapr-api-token": os.environ.get("DAPR_API_TOKEN", "")}, timeout=10)
+    return _http
+
+
+def _persist(snap: dict[str, Any]) -> None:
+    r = _state_client().post(_state_url(), json=[{"key": STATE_KEY, "value": json.dumps(snap, default=str)}])
+    r.raise_for_status()
+
+
+def _restore() -> None:
+    """Rebuild the graph from the last saved snapshot, if the local file is empty (a fresh container)."""
+    if _x("MATCH (n) RETURN count(n) AS n")[0]["n"]:
+        return
+    r = _state_client().get(f"{_state_url()}/{STATE_KEY}")
+    if r.status_code != 200 or not r.text:
+        log.info("graph restore: nothing saved yet")
+        return
+    snap = r.json()
+    snap = json.loads(snap) if isinstance(snap, str) else snap
+    for n in snap["nodes"]:
+        labels = ":".join(l for l in n["labels"] if l.isidentifier())
+        _x(f"CREATE (n:{labels}) SET n = $p, n._sid = $s", p=n["props"], s=n["id"])
+    for r_ in snap["rels"]:
+        if r_["type"].isidentifier():
+            _x(f"MATCH (a {{_sid: $f}}), (b {{_sid: $t}}) CREATE (a)-[r:{r_['type']}]->(b) SET r = $p",
+               f=r_["from"], t=r_["to"], p=r_["props"])
+    _x("MATCH (n) REMOVE n._sid")
+    log.warning("RECOVERY: kitchen graph restored from Diagrid state (%d nodes, %d relationships, run %s)",
+                len(snap["nodes"]), len(snap["rels"]), snap.get("run"))
+
+
+def _export(persist: bool = False) -> None:
     nodes, rels = [], []
     for r in _x("MATCH (n) RETURN id(n) AS id, labels(n) AS labels, properties(n) AS props"):
         nodes.append({"id": str(r["id"]), "labels": r["labels"], "props": _plain(r["props"])})
@@ -371,6 +437,8 @@ def _export() -> None:
     tmp = SNAPSHOT_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(snap, default=str))
     tmp.replace(SNAPSHOT_PATH)
+    if persist and PERSIST:
+        _persist(snap)
 
 
 def _plain(v: Any) -> Any:
@@ -384,7 +452,7 @@ def _plain(v: Any) -> Any:
 def _exported(fn: Callable[..., Any]) -> Callable[..., Any]:
     def run(*args: Any) -> Any:
         out = fn(*args)
-        _export()
+        _export(persist=True)
         return out
 
     return run
@@ -437,7 +505,7 @@ def chef_state(state: str, note: str) -> None:
     call(_exported(_chef_state), state, note)
 
 
-def log(agent: str, cls: str, note: str) -> None:
+def log_suspension(agent: str, cls: str, note: str) -> None:
     call(_exported(_log), agent, cls, note)
 
 

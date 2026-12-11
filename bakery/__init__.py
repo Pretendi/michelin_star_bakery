@@ -5,7 +5,8 @@ import os
 try:  # load .env before any module reads the environment; real env vars win
     from dotenv import load_dotenv
 
-    load_dotenv(override=False)
+    # KITCHEN_ENV=.env.nasiko points the CLI at the deployed agent's Diagrid identity.
+    load_dotenv(os.environ.get("KITCHEN_ENV", ".env"), override=False)
 except ImportError:
     pass
 

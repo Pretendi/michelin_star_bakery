@@ -12,10 +12,13 @@
     uv run kitchen reset                     # terminate every running order (order does this first)
 
 Each event goes to the running order's chef workflow as an external event. The
-run id comes from the graph snapshot (web/graph.json).
+run id comes from the local graph snapshot (web/graph.json) while the local kitchen
+is up; otherwise (e.g. the deployed agent) it's the newest running order in Diagrid.
+Point the CLI at the deployed agent with KITCHEN_ENV=.env.nasiko (its Diagrid identity).
 """
 
 import json
+import os
 import re
 import sys
 import time
@@ -42,11 +45,28 @@ def _client():
     return DaprWorkflowClient()
 
 
-def _send(event: dict) -> None:
-    run = _snapshot().get("run")
-    if not run:
+def _current_run(client) -> str:
+    try:  # the local kitchen's own snapshot, while it's up
+        snap = json.loads(SNAPSHOT_PATH.read_text())
+        if not os.environ.get("KITCHEN_ENV") and time.time() - snap.get("heartbeat", 0) < 60 and snap.get("run"):
+            return snap["run"]
+    except (OSError, ValueError):
+        pass
+    running = []
+    for wid in client.iter_workflow_instance_ids():
+        if CHEF_ID.match(wid):
+            st = client.get_workflow_state(wid, fetch_payloads=False)
+            if st and st.runtime_status.name == "RUNNING":
+                running.append((st.created_at, wid))
+    if not running:
         sys.exit("No order is running.")
-    _client().raise_workflow_event(run, "world", data=event)
+    return max(running)[1]
+
+
+def _send(event: dict) -> None:
+    client = _client()
+    run = os.environ.get("KITCHEN_RUN") or _current_run(client)
+    client.raise_workflow_event(run, "world", data=event)
     print(f"→ {run}: {event}")
 
 

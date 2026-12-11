@@ -234,6 +234,15 @@ def build_app() -> Starlette:
     async def healthz(_):
         return JSONResponse({"ok": True, "durable": startup_error is None})
 
+    async def kitchen_graph(_):
+        """The kitchen graph snapshot, for the live page when the kitchen runs here (e.g. on Nasiko)."""
+        from .world import SNAPSHOT_PATH
+
+        try:
+            return JSONResponse(json.loads(SNAPSHOT_PATH.read_text()))
+        except (OSError, ValueError):
+            return JSONResponse({"run": None, "nodes": [], "rels": []}, status_code=404)
+
     @asynccontextmanager
     async def lifespan(_app):
         log.info("%s listening on %s", card.name, PUBLIC_URL)
@@ -243,6 +252,7 @@ def build_app() -> Starlette:
     app = Starlette(
         routes=[
             Route("/healthz", healthz),
+            Route("/kitchen/graph.json", kitchen_graph),
             *create_agent_card_routes(card),
             *create_agent_card_routes(card, card_url="/.well-known/agent.json"),
             *create_jsonrpc_routes(handler, "/", enable_v0_3_compat=True),

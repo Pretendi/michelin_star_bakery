@@ -1,14 +1,14 @@
 {
   "protocolVersion": "0.3.0",
   "name": "michelin-brigade",
-  "description": "GraphRAG on-call copilot for Orbital Pizza. Answers questions about services, dependencies, incidents, runbooks and who is on call by searching postmortems and walking a Relate knowledge graph.",
+  "description": "Agents that know when to quit: a durable 10-agent CrewAI pastry brigade that builds a wedding croquembouche. Each agent either finishes or suspends with a typed reason (contention, depletion, fault, ambiguity, authority, dependency, revision, host failure) and is woken only when that reason goes away. Runs on Diagrid workflows with a Relate world graph; a crash is the same suspension, resumed from history.",
   "url": "http://localhost:8000/",
   "preferredTransport": "JSONRPC",
   "provider": {
-    "organization": "Hackathon Starter",
-    "url": "https://github.com/"
+    "organization": "michelin_star_bakery",
+    "url": "https://github.com/Pretendi/michelin_star_bakery"
   },
-  "version": "0.4.3",
+  "version": "0.5.0",
   "capabilities": {
     "streaming": true,
     "pushNotifications": false,
@@ -23,41 +23,33 @@
   },
   "securitySchemes": {},
   "security": [],
-  "defaultInputModes": ["text/plain"],
-  "defaultOutputModes": ["text/plain"],
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
   "skills": [
     {
-      "id": "incident-investigation",
-      "name": "Incident investigation",
-      "description": "Explain what happened in past incidents, their root causes, impacted services and the runbooks used.",
-      "tags": ["sre", "incidents", "postmortems", "graphrag"],
-      "examples": [
-        "Orders are stuck in 'preparing' again. What happened last time and which runbook applies?",
-        "Which incidents had postgres-orders as the root cause?"
+      "id": "bake-order",
+      "name": "Bake an order",
+      "description": "Place an order (e.g. a wedding croquembouche for 80 guests). The brigade runs it end to end as durable workflows and answers with the finished order and its numbers: agent turns, suspensions, steps.",
+      "tags": [
+        "durable",
+        "multi-agent",
+        "crewai",
+        "diagrid"
       ],
-      "inputModes": ["text/plain"],
-      "outputModes": ["text/plain"]
-    },
-    {
-      "id": "ownership-and-oncall",
-      "name": "Ownership and on-call",
-      "description": "Find which team owns a service, who is on call, and how people, teams and services are connected.",
-      "tags": ["ownership", "on-call", "teams"],
       "examples": [
-        "Who is on call for the team that owns checkout-api?",
-        "How is Ivan Petrov connected to kafka-events?"
+        "Wedding croquembouche for 80",
+        "Wedding croquembouche for 120 guests"
       ],
-      "inputModes": ["text/plain"],
-      "outputModes": ["text/plain"]
-    },
-    {
-      "id": "blast-radius",
-      "name": "Dependency blast radius",
-      "description": "Work out which services are affected if a given service degrades, using the dependency graph.",
-      "tags": ["dependencies", "architecture"],
-      "examples": ["If redis-sessions goes down, what breaks?"],
-      "inputModes": ["text/plain"],
-      "outputModes": ["text/plain"]
+      "inputModes": [
+        "text/plain"
+      ],
+      "outputModes": [
+        "text/plain"
+      ]
     }
   ]
 }

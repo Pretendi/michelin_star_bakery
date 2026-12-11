@@ -204,7 +204,7 @@ def apply_world_event(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> dict
         logging.shutdown()
         os._exit(1)
     if ev.get("type") == "crash":  # replayed after the restart: record what the runtime did
-        world.log("runtime", "host_failure", "Kitchen process killed mid-run; restarted and resumed from Diagrid's history.")
+        world.log_suspension("runtime", "host_failure", "Kitchen process killed mid-run; restarted and resumed from Diagrid's history.")
         return {"rerun": [], "finished": False, "narrate": "", "version": 0, "order": {}}
     log.info("[world] %s", ev)
     res = world.world_event(ev, inp.get("run", ""))

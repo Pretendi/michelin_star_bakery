@@ -37,7 +37,7 @@ log = logging.getLogger("bakery.durable")
 
 AGENT_NAME = os.environ.get("AGENT_NAME", "michelin-brigade")
 REQUIRED_ENV = ("DAPR_APP_ID", "DAPR_GRPC_ENDPOINT", "DAPR_HTTP_ENDPOINT", "DAPR_API_TOKEN")
-TURN_TIMEOUT_SECONDS = int(os.environ.get("INVOKE_TIMEOUT_SECONDS", "300"))
+TURN_TIMEOUT_SECONDS = int(os.environ.get("INVOKE_TIMEOUT_SECONDS", "1200"))  # a whole bake is one turn
 HISTORY_TURNS = 6
 
 
