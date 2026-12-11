@@ -9,12 +9,14 @@
     uv run kitchen crash                     # kill the kitchen process mid-run
     uv run kitchen status                    # who is doing what, and who waits on what
     uv run kitchen ui                        # serve the live graph page on :8080
+    uv run kitchen reset                     # terminate every running order (order does this first)
 
 Each event goes to the running order's chef workflow as an external event. The
 run id comes from the graph snapshot (web/graph.json).
 """
 
 import json
+import re
 import sys
 import time
 import uuid
@@ -48,6 +50,22 @@ def _send(event: dict) -> None:
     print(f"→ {run}: {event}")
 
 
+CHEF_ID = re.compile(r"^(bake-[0-9a-f]{8}|sre-.+-[0-9a-f]{8})$")
+
+
+def _reset(client) -> None:
+    """Terminate running orders, children included: the kitchen graph holds one order at a time."""
+    ended = []
+    for wid in client.iter_workflow_instance_ids():
+        if not CHEF_ID.match(wid):
+            continue
+        state = client.get_workflow_state(wid, fetch_payloads=False)
+        if state and state.runtime_status.name in ("RUNNING", "PENDING", "SUSPENDED"):
+            client.terminate_workflow(wid, recursive=True)
+            ended.append(wid)
+    print(f"terminated {len(ended)} running order(s){': ' + ', '.join(ended) if ended else ''}")
+
+
 def _status() -> None:
     snap = _snapshot()
     age = time.time() - snap.get("heartbeat", 0)
@@ -72,7 +90,9 @@ def main() -> None:
         from .kitchen import chef_workflow
 
         run = f"bake-{uuid.uuid4().hex[:8]}"
-        _client().schedule_new_workflow(chef_workflow, input={"order": rest or "Wedding croquembouche for 80"},
+        client = _client()
+        _reset(client)
+        client.schedule_new_workflow(chef_workflow, input={"order": rest or "Wedding croquembouche for 80"},
                                         instance_id=run)
         print(f"order placed: {run}")
     elif cmd == "eggs":
@@ -89,6 +109,8 @@ def main() -> None:
         _send({"type": "crash", "at": time.time()})
     elif cmd == "status":
         _status()
+    elif cmd == "reset":
+        _reset(_client())
     elif cmd == "ui":
         _ui(int(rest or 8080))
     else:
