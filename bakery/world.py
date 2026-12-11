@@ -200,8 +200,15 @@ def _situation(station: str) -> dict[str, Any]:
     }
 
 
-def _check(station: str, instance: str) -> dict[str, Any]:
+def _stale(run: str) -> bool:
+    """A run other than the current order (one order at a time in the kitchen graph)."""
+    return bool(run) and _order().get("id") != run
+
+
+def _check(station: str, instance: str, run: str = "") -> dict[str, Any]:
     """Preconditions in order; the first false one names the class. Zero tokens."""
+    if _stale(run):
+        return {"stale": True, "unmet": []}
     spec = STATIONS[station]
     f = _facts()
     _x("MATCH (a:Agent {id: $id}) SET a.instance = $i", id=station, i=instance)
@@ -299,8 +306,10 @@ def _llm_turn(station: str) -> None:
     _x("MATCH (a:Agent {id: $id}) SET a.llm_turns = a.llm_turns + 1, a.state = 'thinking', a.note = 'asking its agent'", id=station)
 
 
-def _world_event(ev: dict[str, Any]) -> dict[str, Any]:
+def _world_event(ev: dict[str, Any], run: str = "") -> dict[str, Any]:
     """A change from outside (a person, a supplier) or from a station finishing."""
+    if _stale(run):
+        return {"stale": True, "wake": [], "rerun": [], "finished": False, "narrate": "", "version": 0, "order": {}}
     kind = ev.get("type")
     wake: list[str] = []
     narrate = ""
@@ -388,8 +397,8 @@ def seed(run: str, order_text: str, guests: int) -> dict[str, Any]:
     return call(_seed, run, order_text, guests)
 
 
-def check(station: str, instance: str) -> dict[str, Any]:
-    return call(_exported(_check), station, instance)
+def check(station: str, instance: str, run: str = "") -> dict[str, Any]:
+    return call(_exported(_check), station, instance, run)
 
 
 def suspend(station: str, instance: str, cls: str, needs: list[list[str]], note: str) -> dict[str, Any]:
@@ -420,8 +429,8 @@ def llm_turn(station: str) -> None:
     call(_exported(_llm_turn), station)
 
 
-def world_event(ev: dict[str, Any]) -> dict[str, Any]:
-    return call(_exported(_world_event), ev)
+def world_event(ev: dict[str, Any], run: str = "") -> dict[str, Any]:
+    return call(_exported(_world_event), ev, run)
 
 
 def chef_state(state: str, note: str) -> None:

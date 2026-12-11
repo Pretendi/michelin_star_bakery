@@ -40,22 +40,30 @@ RETRY = RetryPolicy(max_number_of_attempts=3, first_retry_interval=timedelta(sec
 
 def chef_workflow(ctx: DaprWorkflowContext, inp: dict[str, Any]):
     run = ctx.instance_id
+    ctx.set_custom_status("seeding the kitchen")
     order = yield ctx.call_activity(seed_world, input={"run": run, "order": inp.get("order", "")})
+    ctx.set_custom_status(f"planning {order['guests']} guests")
     yield from _chef_turn(ctx, run, "plan", order)
     for sid in STATIONS:
         ctx.call_child_workflow(station_workflow, input={"station": sid, "chef": run}, instance_id=f"{run}-{sid}")
     rounds: dict[str, int] = {}
     while True:
+        ctx.set_custom_status(f"expediting {len(STATIONS)} stations; waiting on the world")
         ev = yield ctx.wait_for_external_event("world")
-        res = yield ctx.call_activity(apply_world_event, input={"event": ev}, retry_policy=RETRY)
+        res = yield ctx.call_activity(apply_world_event, input={"run": run, "event": ev}, retry_policy=RETRY)
+        if res.get("stale"):
+            ctx.set_custom_status("stale run: superseded by a newer order")
+            return {"final_response": "Superseded by a newer order.", "messages": [], "iterations": 0, "status": "completed"}
         for sid in res["rerun"]:
             rounds[sid] = rounds.get(sid, 1) + 1
             ctx.call_child_workflow(station_workflow, input={"station": sid, "chef": run},
                                     instance_id=f"{run}-{sid}-r{rounds[sid]}")
         if res["narrate"]:
+            ctx.set_custom_status(f"revision: replanning to {res['order'].get('target')} puffs")
             yield from _chef_turn(ctx, run, f"replan-v{res['version']}", {**res["order"], "note": res["narrate"]})
         if res["finished"]:
             break
+    ctx.set_custom_status("✓ tower complete")
     return (yield ctx.call_activity(final_report, input={"run": run}))
 
 
@@ -72,11 +80,16 @@ def station_workflow(ctx: DaprWorkflowContext, inp: dict[str, Any]):
     sid, chef = inp["station"], inp["chef"]
     turn = 0
     while True:
-        check = yield ctx.call_activity(check_preconditions, input={"station": sid}, retry_policy=RETRY)
+        ctx.set_custom_status("checking preconditions")
+        check = yield ctx.call_activity(check_preconditions, input={"station": sid, "run": chef}, retry_policy=RETRY)
+        if check.get("stale"):
+            ctx.set_custom_status("stale run: superseded by a newer order")
+            return {"station": sid, "stale": True}
         if check["unmet"]:
             yield from _suspend(ctx, sid, check["cls"], check["needs"], check["note"], check["timers"])
             continue
         turn += 1
+        ctx.set_custom_status(f"asking its agent (turn {turn})")
         output, error = None, None
         yield ctx.call_activity(note_llm_turn, input={"station": sid})
         try:
@@ -90,13 +103,17 @@ def station_workflow(ctx: DaprWorkflowContext, inp: dict[str, Any]):
             continue
         steps = yield ctx.call_activity(plan_steps, input={"station": sid})
         for step in steps:
+            ctx.set_custom_status(f"working: {step}")
             yield ctx.call_activity(do_step, input={"station": sid, "step": step}, retry_policy=RETRY)
         yield ctx.call_activity(record_done, input={"station": sid, "chef": chef, "summary": v.get("summary", "")},
                                 retry_policy=RETRY)
+        ctx.set_custom_status(f"✓ done: {v.get('summary', '')}"[:200])
         return {"station": sid, "turns": turn, "steps": steps}
 
 
 def _suspend(ctx: DaprWorkflowContext, sid: str, cls: str, needs: list[list[str]], note: str, timers: dict[str, int]):
+    wait = " or ".join(" + ".join(t) for t in needs)
+    ctx.set_custom_status(f"⏸ {cls}: waiting on {wait}"[:200])
     r = yield ctx.call_activity(record_suspension, input={"station": sid, "cls": cls, "needs": needs, "note": note},
                                 retry_policy=RETRY)
     if r["satisfied"]:
@@ -123,7 +140,7 @@ def seed_world(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> dict[str, A
 
 
 def check_preconditions(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> dict[str, Any]:
-    return world.check(inp["station"], ctx.workflow_id)
+    return world.check(inp["station"], ctx.workflow_id, inp.get("run", ""))
 
 
 def note_llm_turn(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> None:
@@ -175,7 +192,9 @@ def apply_world_event(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> dict
         world.log("runtime", "host_failure", "Kitchen process killed mid-run; restarted and resumed from Diagrid's history.")
         return {"rerun": [], "finished": False, "narrate": "", "version": 0, "order": {}}
     log.info("[world] %s", ev)
-    res = world.world_event(ev)
+    res = world.world_event(ev, inp.get("run", ""))
+    if res.get("stale"):
+        return res
     _wake(res.pop("wake"))
     return res
 

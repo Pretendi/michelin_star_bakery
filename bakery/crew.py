@@ -65,22 +65,34 @@ def _definition(t: Any) -> ToolDefinition:
 DEFINITIONS = [_definition(t) for t in TOOLS]
 
 
-def chef_agent() -> Agent:
-    """The agent the Diagrid runner is created with (it registers the two tools)."""
-    return Agent(role=CHEF.name, goal=CHEF.goal, backstory=CHEF.persona, tools=TOOLS,
-                 llm=llm.model_name(), max_iter=MAX_ITERATIONS, allow_delegation=False, verbose=False)
-
-
-def _config(s: Station) -> AgentConfig:
+def _agent(s: Station) -> Agent:
     conditions = ", ".join(f"{n} ({c.label})" for n, c in CONDITIONS.items())
-    return AgentConfig(
+    return Agent(
         role=f"{s.name}, in a Michelin-star pastry brigade building a wedding croquembouche",
         goal=s.goal,
         backstory=f"{s.persona}\n\n{RULES.format(conditions=conditions)}",
-        model=llm.model_name(),
-        tool_definitions=DEFINITIONS,
+        tools=TOOLS,
+        llm=llm.model_name(),
         max_iter=MAX_ITERATIONS,
+        allow_delegation=False,
+        verbose=False,
     )
+
+
+# The brigade: ten CrewAI agents. Each station's turn runs Diagrid's durable agent
+# workflow with that agent's config, and each agent is registered in Diagrid's registry.
+AGENTS: dict[str, Agent] = {s.id: _agent(s) for s in [CHEF, *STATIONS.values()]}
+
+
+def chef_agent() -> Agent:
+    """The agent the Diagrid runner is created with (it registers the two tools)."""
+    return AGENTS["chef"]
+
+
+def _config(station: str) -> AgentConfig:
+    a = AGENTS[station]
+    return AgentConfig(role=a.role, goal=a.goal, backstory=a.backstory, model=llm.model_name(),
+                       tool_definitions=DEFINITIONS, max_iter=MAX_ITERATIONS)
 
 
 def agent_input(station: str, situation: dict[str, Any], session: str) -> dict[str, Any]:
@@ -88,7 +100,7 @@ def agent_input(station: str, situation: dict[str, Any], session: str) -> dict[s
     s = CHEF if station == "chef" else STATIONS[station]
     task = (s.task or "Plan the order.").format(**situation)
     return AgentWorkflowInput(
-        agent_config=_config(s),
+        agent_config=_config(station),
         task_config=TaskConfig(description=task, expected_output="One call to report_done or report_blocked."),
         messages=[Message(role=MessageRole.USER, content=task)],
         session_id=session,

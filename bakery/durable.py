@@ -19,6 +19,7 @@ What we add on top of Diagrid's runner:
 import asyncio
 import logging
 import os
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -136,6 +137,16 @@ class Runner(DaprWorkflowAgentRunner):
         rt.register_activity(execute_tool_maybe_crash, name="execute_tool_activity")
         kitchen.register(rt, self.workflow_name)
 
+    def register_brigade(self) -> None:
+        """Register every station's CrewAI agent in Diagrid's agent registry (the chef is the runner's own)."""
+        from diagrid.agent.core.types.type import SupportedFrameworks
+
+        store = self._state_store.store_name if self._state_store else None
+        for sid, agent in crew.AGENTS.items():
+            if sid != "chef":
+                self._register_agent_metadata(agent=agent, framework=SupportedFrameworks.CREWAI,
+                                              state_store_name=store, name=f"{AGENT_NAME}-{sid.replace('_', '-')}")
+
 
 # Workflow states that end a turn; any other state means it is still going.
 FINISHED, LOST = "COMPLETED", ("FAILED", "TERMINATED")
@@ -162,6 +173,9 @@ class DurableAgent:
         llm.install()
         self._runner = Runner(agent=crew.chef_agent(), name=AGENT_NAME)
         self._runner.start()
+        # Registering the stations in Diagrid's agent registry is slow (seconds per agent):
+        # do it off the start-up path, so a restart after a crash resumes work at once.
+        threading.Thread(target=self._runner.register_brigade, name="register-brigade", daemon=True).start()
         log.info("durable runtime started: workflow=%s model=%s", self._runner.workflow_name, llm.describe())
 
     def shutdown(self) -> None:

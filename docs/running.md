@@ -99,7 +99,13 @@ diagrid workflow get <run-id> --id michelin-brigade-dev            # the order's
 diagrid workflow get <run-id>-pantry-turn1 --id michelin-brigade-dev | grep -o 'report_blocked[^{]*{[^}]*}' | grep args | head -1   # the LLM's own stop, as a recorded tool call
 ```
 
-In the Diagrid Console (catalyst.diagrid.io), go to **Monitor → Workflows** and open the run. It has the same instance ID before and after the crash, and the child workflows are listed per station (`<run>-oven`, `<run>-decorator-turn1`, …).
+In the Diagrid Console (catalyst.diagrid.io), go to **Monitor → Workflows** and open the run. Every workflow's **custom status** says what it's doing or waiting on, e.g. `⏸ authority: waiting on gold_leaf_approved`. From the terminal:
+
+```bash
+diagrid workflow list --id michelin-brigade-dev --status running -o json | python3 -c "import json,sys; [print(w['workflowId'], '|', w.get('customStatus','')) for w in json.load(sys.stdin)]"
+```
+
+All 10 agents are also in Diagrid's agent registry (`michelin-brigade`, `michelin-brigade-oven`, …). It has the same instance ID before and after the crash, and the child workflows are listed per station (`<run>-oven`, `<run>-decorator-turn1`, …).
 
 The order's final output also has the numbers. The batch stations' "step runs" equal their batch count (6 each), so **no batch was made twice, across the crash**.
 
