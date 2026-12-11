@@ -56,13 +56,24 @@ The full runbook, including the 8-class reel and the proof commands, is in [docs
 
 ## The recovery test
 
-1. `uv run kitchen order "Wedding croquembouche for 80"` places an order. Wait for the stops, then `uv run kitchen eggs`.
-2. `uv run kitchen crash` kills the worker process mid-run, while six agents are suspended and one is mid-timer.
-3. Restart the worker (`scripts/supervise.sh` does it for you). It's the same run ID: every suspended agent is still waiting on the same thing, and the timer fires.
-4. Finish with `couple`, `approve`, `guests 120` and `thermometer`. The order's output in Diagrid lists each agent's turns, suspensions and step runs. The batch stations run exactly 6 batch steps for 6 batches.
+`CHAOS=1 AUTO=1 scripts/demo.sh` plays the whole scenario and kills the worker with an outside `kill -9` three times: mid-LLM-call, mid-batch, and while everything waits. Then `uv run kitchen verify` checks that it finished **correctly**:
+- the same run is `COMPLETED` in Diagrid;
+- batches 1..n exist exactly once for the final guest count;
+- 0 completed steps were redone;
+- the gold leaf was bought once, after approval;
+- the base was made after the nut policy was known;
+- the non-suspendable caramel started once, after all its preconditions.
 
-To find the same run before and after the crash:
-- **Terminal:** `diagrid workflow list --id michelin-brigade-dev` shows every run with its status.
+**Latest: run `bake-c17442fe`, 3 kills, PASS.** The log and checks are in [docs/recovery_test.md](docs/recovery_test.md).
+
+By hand:
+- `uv run kitchen proof` shows completed steps per workflow, read from **Diagrid's history**.
+- `uv run kitchen kill working filler` kills the worker mid-batch; `scripts/supervise.sh` restarts it.
+- `uv run kitchen proof --diff` checks that every earlier completed activity is still completed in the same run.
+- `uv run kitchen verify` runs the final checks.
+
+To find the same run before and after a crash:
+- **Terminal:** `diagrid workflow list --id michelin-brigade-dev`.
 - **Console:** Diagrid Console → Monitor → Workflows shows each workflow's custom status, e.g. `⏸ authority: waiting on gold_leaf_approved`.
 
 ## Where state lives
@@ -88,6 +99,7 @@ Built on the Diagrid / Nasiko / Relate hackathon starter.
 - **One order at a time** in the kitchen graph. `kitchen order` terminates any earlier run, and a stale-run guard refuses writes from old runs.
 - **Restart time:** a restart takes about 25–30 s (Python and CrewAI imports) before work resumes.
 - **The DNF algebra is only partly live.** Propagating needs to the root and the cheapest ask aren't wired in.
+- **World events need the worker up.** Diagrid refuses events while no worker is connected, so send them after a restart.
 - **LLM failures fall back to house rules,** labelled "(house rule)" wherever they show.
 - **Nasiko:** after a crash, LLM calls need a live chat flow. If the platform's recovery window passes, stations fall back to house rules.
 - More in [docs/gaps.md](docs/gaps.md).

@@ -77,6 +77,10 @@ def _loop() -> None:
             _restore()
         except Exception as e:  # start anyway: an empty kitchen is better than a crash loop
             log.error("graph restore failed: %s", e)
+    try:
+        _note_restart()
+    except Exception as e:
+        log.error("restart note failed: %s", e)
     _started.set()
     while True:
         fn, args, fut = _q.get()
@@ -131,7 +135,9 @@ def _order() -> dict[str, Any]:
 
 
 def _set_condition(name: str, value: bool, detail: str | None = None) -> None:
-    _x("MATCH (c:Condition {name: $n}) SET c.value = $v", n=name, v=value)
+    # set_at: when it last became true (verify checks that actions came after their preconditions)
+    _x("MATCH (c:Condition {name: $n}) SET c.set_at = CASE WHEN $v AND NOT c.value THEN $t ELSE c.set_at END, c.value = $v",
+       n=name, v=value, t=time.time())
     if detail is not None:
         _x("MATCH (c:Condition {name: $n}) SET c.detail = $d", n=name, d=detail)
 
@@ -141,6 +147,18 @@ def _refresh_derived() -> None:
     for cond, kind in DERIVED.items():
         n = _x("MATCH (b:Batch {kind: $k}) RETURN count(b) AS n", k=kind)[0]["n"]
         _set_condition(cond, n * BATCH_SIZE >= target > 0)
+
+
+def _note_restart() -> None:
+    """A worker starting on an unfinished order is a host failure: the runtime was the waker."""
+    o = _order()
+    chef = _x("MATCH (a:Agent {id: 'chef'}) RETURN a.state AS s")
+    if not o or not chef or chef[0]["s"] == "done":
+        return
+    _x("MATCH (o:Order) SET o.restarts = coalesce(o.restarts, 0) + 1")
+    _log("runtime", "host_failure", "Kitchen process killed mid-run; restarted and resumed from Diagrid's history.")
+    _export(persist=True)
+    log.warning("RECOVERY: worker restarted on unfinished order %s", o.get("id"))
 
 
 def _log(agent: str, cls: str, note: str, needs: list[list[str]] | None = None) -> None:
@@ -288,6 +306,11 @@ def _plan_steps(station: str) -> list[str]:
 
 def _step_started(station: str, step: str) -> None:
     spec = STATIONS[station]
+    # Per-step log: a start after the step finished would be completed work redone (verify checks it is 0).
+    _x("MERGE (s:Step {id: $id}) ON CREATE SET s.station = $st, s.name = $n, s.starts = 0, s.done = false, "
+       "s.first_start = $t, s.starts_after_done = 0 "
+       "SET s.starts = s.starts + 1, s.starts_after_done = s.starts_after_done + CASE WHEN s.done THEN 1 ELSE 0 END",
+       id=f"{station}:{step}", st=station, n=step, t=time.time())
     _x("MATCH (a:Agent {id: $id}) SET a.state = 'working', a.note = $s, a.step_runs = a.step_runs + 1", id=station, s=step)
     if spec.holds:
         _x("MATCH (r:Resource {name: $r})-[h:HELD_BY]->() DELETE h", r=spec.holds)
@@ -297,6 +320,7 @@ def _step_started(station: str, step: str) -> None:
 
 def _step_done(station: str, step: str) -> list[str]:
     spec = STATIONS[station]
+    _x("MATCH (s:Step {id: $id}) SET s.done = true, s.finished = $t", id=f"{station}:{step}", t=time.time())
     if spec.batches:
         kind, n = step.split(":")
         _x(
@@ -519,3 +543,42 @@ def report() -> dict[str, Any]:
 
 def facts() -> dict[str, bool]:
     return call(_facts)
+
+
+# ---------------------------------------------------------------- verify: what "finished correctly" means
+# Works on the exported snapshot, not the .rl file: the worker owns the file (Relate locks it).
+
+
+def verify_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
+    from .brigade import batches_for
+
+    by = lambda label: [n["props"] for n in snap["nodes"] if label in n["labels"]]  # noqa: E731
+    o = (by("Order") or [{}])[0]
+    c = {p["name"]: p for p in by("Condition")}
+    steps = {p["id"]: p for p in by("Step")}
+    agents = {p["id"]: p for p in by("Agent")}
+    checks: list[tuple[bool, str]] = []
+
+    n = batches_for(o.get("target", 0))
+    for kind in ("piped", "baked", "filled"):
+        have = sorted(p["n"] for p in by("Batch") if p.get("kind") == kind)
+        checks.append((have == list(range(1, n + 1)), f"{kind}: batches {have} = 1..{n} for {o.get('target')} puffs, none extra"))
+
+    redone = sum(p.get("starts_after_done") or 0 for p in steps.values())
+    inflight = sum(max(0, (p.get("starts") or 0) - 1 - (p.get("starts_after_done") or 0)) for p in steps.values())
+    checks.append((redone == 0, f"completed steps redone: {redone} (in-flight steps re-run after a kill: {inflight}, idempotent)"))
+
+    def after(label: str, step: str, *conds: str) -> None:
+        p = steps.get(step)
+        ats = [c.get(x, {}).get("set_at") for x in conds]
+        ok = bool(p) and p.get("done") and not p.get("starts_after_done") and all(a is not None and p["first_start"] >= a for a in ats)
+        checks.append((ok, f"{label}: {step.split(':', 1)[1]} {'done once' if ok else 'NOT as required'}, only after {' + '.join(conds)}"))
+
+    after("authority", "pantry:order gold leaf", "gold_leaf_approved")
+    after("ambiguity", "decorator:bake base", "nut_policy_known")
+    after("non-suspendable caramel", "caramelier:cook caramel to 170°C", "thermometer_ok", "puffs_filled")
+    tb, cr = c.get("tower_built", {}), c.get("caramel_ready", {})
+    order_ok = tb.get("value") and cr.get("set_at") is not None and (tb.get("set_at") or 0) >= cr["set_at"] \
+        and agents.get("chef", {}).get("state") == "done"
+    checks.append((bool(order_ok), "order of work: tower built after the caramel, chef finished last"))
+    return {"run": o.get("id"), "guests": o.get("guests"), "restarts": o.get("restarts", 0), "checks": checks}

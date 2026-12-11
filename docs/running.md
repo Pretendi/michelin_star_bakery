@@ -69,7 +69,11 @@ uv run kitchen couple "It's a severe nut allergy, nothing with nuts at all pleas
 uv run kitchen approve
 uv run kitchen guests 120
 uv run kitchen thermometer
-uv run kitchen crash                                  # kills the worker process mid-run
+uv run kitchen kill                                   # kill -9 the worker from outside (supervise.sh restarts it)
+uv run kitchen kill working filler                    # …once the filler is mid-batch (also: thinking, suspended)
+uv run kitchen proof [--diff]                         # completed steps per workflow, from Diagrid's history
+uv run kitchen verify                                 # ✓/✗: did the order finish correctly?
+uv run kitchen crash                                  # backup: the worker kills itself on request
 uv run kitchen reset                                  # terminate running orders (worker must be up)
 ```
 
@@ -129,7 +133,7 @@ The order's final output also has the numbers. The batch stations' "step runs" e
 
 | Symptom | Fix |
 | --- | --- |
-| `no workflow worker is connected` | Start the worker (terminal 1) and wait for `kitchen open` |
+| `no workflow worker is connected` (also for events sent during a restart) | Start the worker (terminal 1) and wait for `kitchen open` |
 | Agents from an old run act in a new one | `uv run kitchen reset` with the worker up (`order` does this automatically) |
 | `No kitchen graph yet` | Start the worker and place an order first |
 | Port 8080 in use | `uv run kitchen ui 8081` |
