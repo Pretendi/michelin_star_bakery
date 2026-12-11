@@ -1,0 +1,55 @@
+[project]
+name = "michelin-brigade"
+version = "0.1.0"
+description = "Agents that know when to quit: a durable CrewAI pastry brigade on Diagrid, Relate and Nasiko"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "a2a-sdk[http-server]==1.4.0",
+    "crewai==1.15.50",
+    "diagrid[crewai]==0.5.5",
+    # dapr-agents (pulled in by diagrid) imports opentelemetry.sdk._logs.LoggingHandler,
+    # which opentelemetry-sdk 1.46 removed.
+    "dapr-agents>=1.2.0",
+    "opentelemetry-sdk<1.46",
+    "opentelemetry-exporter-otlp<1.46",  # the agent's spans to Nasiko's collector (telemetry.py)
+    "httpx>=0.27",  # nasiko_state.py
+    "python-dotenv>=1.0",
+    "relate-db==1.5.0",
+    "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = [
+    "playwright>=1.66.0",
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+serve = "bakery.server:main"
+ask = "bakery.cli:main"
+worker = "bakery.worker:main"
+kitchen = "bakery.kitchen_cli:main"
+diagrid-env = "bakery.setup_cli:env_main"
+nasiko-secrets = "bakery.setup_cli:secrets_main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["bakery"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.uv]
+package = true
+# Keep the image small (Nasiko's build runner ran out of disk). CrewAI depends on
+# lancedb (+ pyarrow) for its built-in memory/RAG, which this agent doesn't use.
+# These overrides drop them; remove the lines if you add CrewAI memory.
+override-dependencies = [
+    "lancedb; sys_platform == 'never'",
+]
