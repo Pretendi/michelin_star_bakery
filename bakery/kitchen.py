@@ -68,12 +68,15 @@ def chef_workflow(ctx: DaprWorkflowContext, inp: dict[str, Any]):
 
 
 def _chef_turn(ctx: DaprWorkflowContext, run: str, label: str, situation: dict[str, Any]):
-    task = {"note": "", **situation}
+    """The chef's own CrewAI turn: it states the plan (or the replan). The plan itself is deterministic."""
+    yield ctx.call_activity(note_llm_turn, input={"station": "chef"})
+    output, error = None, None
     try:
-        yield ctx.call_child_workflow(AGENT_WORKFLOW, input=crew.agent_input("chef", task, run),
-                                      instance_id=f"{run}-chef-{label}")
-    except Exception:  # the chef narrates; the plan itself is deterministic
-        pass
+        output = yield ctx.call_child_workflow(AGENT_WORKFLOW, input=crew.agent_input("chef", {"note": "", **situation}, run),
+                                               instance_id=f"{run}-chef-{label}")
+    except Exception as e:
+        error = str(e)
+    yield ctx.call_activity(record_chef_plan, input={"output": output, "error": error})
 
 
 def station_workflow(ctx: DaprWorkflowContext, inp: dict[str, Any]):
@@ -147,8 +150,20 @@ def note_llm_turn(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> None:
     world.llm_turn(inp["station"])
 
 
+def record_chef_plan(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> None:
+    v = crew.verdict("chef", inp.get("output"), inp.get("error"), {})
+    plan = v.get("summary") or v.get("note") or ""
+    if v["source"] != "agent":
+        plan = "Plan set by the house rules (the chef's agent gave no usable answer)."
+    log.info("[chef] plan: %s", plan)
+    world.chef_state("working", plan)
+
+
 def read_verdict(ctx: WorkflowActivityContext, inp: dict[str, Any]) -> dict[str, Any]:
     v = crew.verdict(inp["station"], inp.get("output"), inp.get("error"), world.facts())
+    if v["source"] != "agent":  # never present a fallback as the agent's own words
+        key = "note" if v["kind"] == "blocked" else "summary"
+        v[key] = f"{v.get(key) or 'Proceeding.'} (house rule)"
     log.info("[%s] %s %s", inp["station"], v["kind"], v.get("note") or v.get("summary") or "")
     return v
 
@@ -229,7 +244,7 @@ def _wake(instances: list[str]) -> None:
         _client().raise_workflow_event(i, "wake")
 
 
-ACTIVITIES = [seed_world, check_preconditions, note_llm_turn, read_verdict, record_suspension, timers_elapsed,
+ACTIVITIES = [seed_world, check_preconditions, note_llm_turn, record_chef_plan, read_verdict, record_suspension, timers_elapsed,
               plan_steps, do_step, record_done, apply_world_event, final_report]
 
 

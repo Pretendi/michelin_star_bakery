@@ -27,7 +27,7 @@ The full local loop works on Diagrid: all 8 classes and a crash, completed, with
 
 **Gaps**
 - [x] **Fixed: all 10 agents are real `crewai.Agent` objects** (`crew.AGENTS`), and each turn's Diagrid config is built from them.
-- [ ] **The chef's LLM turns are thrown away.** Its plan and replan text never reaches the page, and it shows "0 agent turns" in the stats.
+- [x] **Fixed: the chef's LLM turns are recorded.** Its plan (and replan on revision) is the chef's note on the page, and its turns are counted (verified: plan for 80, replan for 120, 2 turns). Decisions made by the house rule instead of the LLM are labelled "(house rule)".
 
 ## Relate (the world graph)
 
@@ -87,7 +87,7 @@ Effort is wall-clock time. Impact is tied to the rubric weights.
 | 4 | ✅ ~~Custom status on workflows~~ (done) | | | |
 | 5 | **Token ledger:** count LLM tokens per station and per state; show "tokens while blocked: 0 · tokens re-spent after the crash: 0" on the page and in the final output | 20 min | Business value 25%: turns a claim into a number | low |
 | 6 | **Bottleneck and deadlock queries** in Cypher, shown in the sidebar | 15 min | Technical 20%, and keeps a design-doc promise | low |
-| 7 | **Show the chef's plan and replan text** on the page and count its turns (✅ the 10 real `crewai.Agent` objects part is done) | 10 min | Honesty of the "10 CrewAI agents" claim | low |
+| 7 | ✅ ~~Real `crewai.Agent` objects; the chef's plan and replan text~~ (done) | | | |
 | 8 | ✅ ~~Guard against stale runs~~ (done) | | | |
 | **Larger items** | | | | |
 | 9 | **Nasiko deploy:** writable path, graph persistence via Diagrid's state store, `kitchen --run`, AgentCard, LLM config, secrets, upload, test a crash on Nasiko | 45–60 min | +2 bonus (multi-agent recovery traces), and Nasiko's cost view | **high** |
@@ -104,5 +104,5 @@ Effort is wall-clock time. Impact is tied to the rubric weights.
 - **Feature freeze at 15:15.** That leaves 45 minutes for the README, video and submission.
 - **Do, in this order:** 5 → 6 → 12, plus 1, 13 and 14 alongside (4 and 8 are done).
 - **Nasiko (9):** only if the remaining time goes to that bonus instead of polish. It's high-variance and could take the whole window.
-- **Optional:** 7 and 10.
+- **Optional:** 10.
 - **Doesn't fit:** 11.
