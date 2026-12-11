@@ -1,6 +1,6 @@
 # Gaps and remaining to-dos
 
-Status at 14:25 on 2026-12-11.
+Status at 14:36 on 2026-12-11. Done items are ticked; the to-do table marks them ✅.
 
 The full local loop works on Diagrid: all 8 classes and a crash, completed, with no batch made twice. There are 6 commits on `main`, and the 21 starter tests pass; none of our own code has tests yet.
 
@@ -14,9 +14,9 @@ The full local loop works on Diagrid: all 8 classes and a crash, completed, with
 - The proof sits in Diagrid's history: the LLM's `report_blocked` is a recorded step.
 
 **Gaps**
-- [x] **Fixed: custom status on every workflow.** Was: no custom status. Diagrid's console shows every station as just "RUNNING". A custom status (`⏸ authority: gold_leaf_approved`) would make the suspensions visible in the console itself.
-- [x] **Fixed: all 10 agents are in Diagrid's agent registry** (`michelin-brigade`, `michelin-brigade-oven`, …), registered in the background after start-up so restarts stay fast. Was: only one agent registered. Diagrid's agent registry shows one agent (the chef persona), not the brigade.
-- [x] **Fixed: a stale-run guard.** Checks and world events from a run other than the current order are refused, and that run ends itself. Was: one order at a time, Old runs are cleaned up by `kitchen reset`, but nothing in the code stops an old run from writing into the current order's graph.
+- [x] **Fixed: custom status on every workflow.** Diagrid's console shows what each one is doing or waiting on, e.g. `⏸ authority: waiting on gold_leaf_approved` (verified on a live run).
+- [x] **Fixed: all 10 agents are in Diagrid's agent registry** (`michelin-brigade`, `michelin-brigade-oven`, …), confirmed by reading the registry store. They're registered in the background after start-up, so restarts stay fast. Not yet checked: whether the console's Agents page lists the 9 station entries.
+- [x] **Fixed: a stale-run guard.** Checks and world events from a run other than the current order are refused, and that run ends itself (tested).
 
 ## CrewAI
 
@@ -26,7 +26,7 @@ The full local loop works on Diagrid: all 8 classes and a crash, completed, with
 - Real LLM decisions: the authority and ambiguity stops, and the nut-free base.
 
 **Gaps**
-- [x] **Fixed: all 10 agents are real `crewai.Agent` objects** (`crew.AGENTS`), and each turn's Diagrid config is built from them. Was: the 9 stations weren't CrewAI `Agent` objects. Their serialized agent config is built directly for Diagrid's runner; only the chef is a real `crewai.Agent`. Fixing it makes "10 CrewAI agents" literally true.
+- [x] **Fixed: all 10 agents are real `crewai.Agent` objects** (`crew.AGENTS`), and each turn's Diagrid config is built from them.
 - [ ] **The chef's LLM turns are thrown away.** Its plan and replan text never reaches the page, and it shows "0 agent turns" in the stats.
 
 ## Relate (the world graph)
@@ -84,11 +84,11 @@ Effort is wall-clock time. Impact is tied to the rubric weights.
 | 2 | **Demo video** (Paul records it; screens and URLs prepared) | 25 min | Presentation 10%; required | low |
 | 3 | **Public repo check, and the submission itself** | 5 min | +1 bonus | none |
 | **Cheap, high-value elegance** | | | | |
-| 4 | **Custom status on workflows**, so Diagrid's console shows each station's class and condition | 10 min | Resilience 40%: the "same run, still waiting on X" proof becomes visible in the console | low |
+| 4 | ✅ ~~Custom status on workflows~~ (done) | | | |
 | 5 | **Token ledger:** count LLM tokens per station and per state; show "tokens while blocked: 0 · tokens re-spent after the crash: 0" on the page and in the final output | 20 min | Business value 25%: turns a claim into a number | low |
 | 6 | **Bottleneck and deadlock queries** in Cypher, shown in the sidebar | 15 min | Technical 20%, and keeps a design-doc promise | low |
-| 7 | **Make all 10 agents real `crewai.Agent` objects**, and show the chef's plan and replan text | 15 min | Honesty of the "10 CrewAI agents" claim | low to medium |
-| 8 | **Guard against stale runs:** activities ignore any run other than the current order | 10 min | Robustness on stage | low |
+| 7 | **Show the chef's plan and replan text** on the page and count its turns (✅ the 10 real `crewai.Agent` objects part is done) | 10 min | Honesty of the "10 CrewAI agents" claim | low |
+| 8 | ✅ ~~Guard against stale runs~~ (done) | | | |
 | **Larger items** | | | | |
 | 9 | **Nasiko deploy:** writable path, graph persistence via Diagrid's state store, `kitchen --run`, AgentCard, LLM config, secrets, upload, test a crash on Nasiko | 45–60 min | +2 bonus (multi-agent recovery traces), and Nasiko's cost view | **high** |
 | 10 | **Propagation and cheapest ask:** combine all blockers at the chef, remove what the chef can grant, show the cheapest thing a person can do to unblock the tower | 30 min | The thesis line made literal | medium |
@@ -102,7 +102,7 @@ Effort is wall-clock time. Impact is tied to the rubric weights.
 ## Suggested freeze line
 
 - **Feature freeze at 15:15.** That leaves 45 minutes for the README, video and submission.
-- **Do, in this order:** 4 → 5 → 6 → 8 → 12, plus 1, 13 and 14 alongside.
+- **Do, in this order:** 5 → 6 → 12, plus 1, 13 and 14 alongside (4 and 8 are done).
 - **Nasiko (9):** only if the remaining time goes to that bonus instead of polish. It's high-variance and could take the whole window.
 - **Optional:** 7 and 10.
 - **Doesn't fit:** 11.
