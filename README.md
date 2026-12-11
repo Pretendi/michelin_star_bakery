@@ -23,6 +23,22 @@ A 10-agent CrewAI pastry brigade builds a wedding croquembouche on **Diagrid** d
 | Revision | Is it still wanted? | 80 guests become 120: only the missing batches are made | Change event, then replan |
 | Host failure | Am I alive? | The kitchen process is killed mid-run; the same run resumes from history | Restart and replay |
 
+## Screenshots
+
+**The live kitchen graph.** This is run `bake-c17442fe`, finished after 3 `kill -9`s, with every station done and the order revised to 120 guests. Each station's note is its agent's own words, and "(house rule)" marks a fallback.
+
+![Live kitchen graph](docs/screenshots/live_graph.png)
+
+**The 8-class reel** (`web/classes.html`). Each class gets its general name, then the situation, the naive agent's move, our quit, and the waker. Kitchen scenes quote the live run.
+
+| Authority, kitchen (with the Pantry's real quote) | Authority, business |
+| --- | --- |
+| ![Authority, kitchen](docs/screenshots/reel_authority_kitchen.png) | ![Authority, business](docs/screenshots/reel_authority_business.png) |
+
+| Fault, general form | Summary: 8 classes · 1 mechanism · 0 work lost |
+| --- | --- |
+| ![Fault, general](docs/screenshots/reel_fault_general.png) | ![Summary](docs/screenshots/reel_summary.png) |
+
 ## How it works (short)
 
 - **Each agent is a durable workflow.** It checks its preconditions in the Relate graph (zero tokens). Only when acting is possible does it run its CrewAI agent, as a Diagrid durable agent workflow.
