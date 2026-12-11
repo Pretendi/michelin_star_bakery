@@ -107,6 +107,8 @@ def verdict(station: str, output: dict[str, Any] | None, error: str | None, fact
             return {"kind": "done", "summary": str(v.get("summary", ""))[:200], "source": "agent"}
         if v.get("kind") == "blocked" and v.get("cls") in CLASSES:
             needs = [[c for c in t if c in CONDITIONS] for t in v.get("needs") or []]
+            # Discharge: a station never waits on what it controls itself (that's a wait on itself).
+            needs = dnf.discharge(needs, {c for c, k in CONDITIONS.items() if k.controller == station})
             if needs and all(needs) and not dnf.satisfied(needs, facts):
                 return {"kind": "blocked", "cls": v["cls"], "needs": needs, "note": str(v.get("note", ""))[:200], "source": "agent"}
         # Blocking on what is already true would wake at once and ask again: a spin, not a stop.

@@ -112,7 +112,7 @@ STATIONS: dict[str, Station] = {
             "oven", "Oven", "Bake the choux undisturbed and release the oven",
             "You run the oven's bake slots. Opening the door mid-bake deflates the choux.",
             needs=("puffs_piped",),
-            task="All {target} puffs are piped. Confirm the bake plan.",
+            task="All {target} puffs are piped. The oven is yours: the choux bake slot is booked to you. Confirm the bake plan.",
             batches="baked", holds="oven", produces=("oven_free",),
         ),
         Station(

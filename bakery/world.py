@@ -216,6 +216,11 @@ def _suspend(station: str, instance: str, cls: str, needs: list[list[str]], note
     needs = dnf.minimize([[c for c in t if c in CONDITIONS] for t in needs])
     if not needs or not all(needs):
         raise ValueError(f"{station}: suspension names no known condition: {needs}")
+    prev = _x("MATCH (a:Agent {id: $id}) RETURN a.state AS s, a.needs AS n", id=station)[0]
+    if prev["s"] == "suspended" and prev["n"] == json.dumps(needs):
+        # Still blocked on the same thing (a fault retry): one suspension, one more retry.
+        _x("MATCH (a:Agent {id: $id}) SET a.retries = coalesce(a.retries, 0) + 1, a.note = $note", id=station, note=note)
+        return {"satisfied": dnf.satisfied(needs, _facts()), "needs": needs}
     _x(
         "MATCH (a:Agent {id: $id}) SET a.state = 'suspended', a.cls = $cls, a.note = $note, a.needs = $needs, "
         "a.instance = $i, a.waits = a.waits + 1",

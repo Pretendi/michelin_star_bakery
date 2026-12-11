@@ -82,13 +82,14 @@ function nodeStyle(n) {
   const p = n.props, L = n.labels;
   if (L.includes("Agent")) {
     const cap = p.state === "suspended" && p.cls ? `${p.name}\n⏸ ${p.cls}` : p.name;
-    return { size: p.id === "chef" ? 42 : 34, color: css(`--${p.state}`) || css("--queued"), captions: [{ value: cap }] };
+    return { size: p.id === "chef" ? 64 : 52, color: css(`--${p.state}`) || css("--queued"), captions: [{ value: cap }], captionSize: 2 };
   }
-  if (L.includes("Condition")) return { size: 16, color: p.value ? css("--true") : css("--false"), captions: [{ value: p.label }] };
-  if (L.includes("Couple") || L.includes("Supplier")) return { size: 26, color: css("--person"), captions: [{ value: p.name }] };
-  if (L.includes("Machine")) return { size: 20, color: css("--machine"), captions: [{ value: p.name }] };
-  if (L.includes("Resource")) return { size: 24, color: css("--resource"), captions: [{ value: p.name }] };
-  if (L.includes("Order")) return { size: 30, color: css("--order"), captions: [{ value: `${p.guests} guests` }] };
+  const below = (size, color, value) => ({ size, color, captions: [{ value }], captionAlign: "bottom", captionSize: 2 });
+  if (L.includes("Condition")) return below(22, p.value ? css("--true") : css("--false"), p.label);
+  if (L.includes("Couple") || L.includes("Supplier")) return below(34, css("--person"), p.name);
+  if (L.includes("Machine")) return below(28, css("--machine"), p.name);
+  if (L.includes("Resource")) return below(34, css("--resource"), p.name);
+  if (L.includes("Order")) return below(40, css("--order"), `${p.guests} guests`);
   return null;
 }
 
