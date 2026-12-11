@@ -9,7 +9,7 @@
     uv run kitchen kill [working|thinking|suspended] [station]
                                              # kill -9 the worker (optionally once a station is in that state)
     uv run kitchen crash                     # backup: the worker kills itself on request
-    uv run kitchen proof [--diff]            # completed steps per workflow, from Diagrid's history
+    uv run kitchen proof [--diff|--watch]    # completed steps per workflow, from Diagrid's history (--watch: live)
     uv run kitchen verify                    # did the order finish correctly? ✓/✗ per check
     uv run kitchen status                    # who is doing what, and who waits on what
     uv run kitchen ui                        # serve the live graph page on :8080
@@ -132,7 +132,7 @@ def _kill(args: list[str]) -> None:
 PROOF_DIR = Path(__file__).resolve().parent.parent / "data" / "proof"
 
 
-def _proof(diff: bool) -> None:
+def _proof(diff: bool, save: bool = True) -> None:
     """Completed activities per workflow of the current run, read from Diagrid's history (not our graph)."""
     client = _client()
     run = os.environ.get("KITCHEN_RUN") or _current_run_any(client)
@@ -155,6 +155,8 @@ def _proof(diff: bool) -> None:
             continue
         print(f"  {wid[len(run) + 1:]:16} {w['status']:10} {w['steps']:>2} steps done   {str(w['custom']).strip(chr(34))[:70]}")
     print(f"  total completed steps: {total}")
+    if not save:
+        return
     PROOF_DIR.mkdir(parents=True, exist_ok=True)
     path = PROOF_DIR / f"{run}-{time.strftime('%H%M%S')}.json"
     path.write_text(json.dumps(out, indent=1))
@@ -168,6 +170,20 @@ def _proof(diff: bool) -> None:
         n = sum(len(w["completed"]) for w in before["workflows"].values())
         print(f"\ndiff vs {before['at']}: same run {run} · {n} activities completed before · "
               + ("all still completed, same history ✓" if not lost else f"✗ {len(lost)} missing: {lost[:3]}"))
+
+
+def _watch(every: float = 3.0) -> None:
+    """proof, live: reprint Diagrid's view of the current run every few seconds (Ctrl-C to stop)."""
+    while True:
+        print("\033[2J\033[H", end="")  # clear the terminal
+        try:
+            _proof(diff=False, save=False)
+        except SystemExit as e:
+            print(e)
+        except Exception as e:  # e.g. Diagrid briefly unreachable: keep watching
+            print(f"(Diagrid not answering right now: {str(e).splitlines()[0][:100]})")
+        print(f"\nlive from Diagrid · refreshes every {every:.0f} s · Ctrl-C to stop", flush=True)
+        time.sleep(every)
 
 
 def _current_run_any(client) -> str:
@@ -231,7 +247,13 @@ def main() -> None:
     elif cmd == "kill":
         _kill(args[1:])
     elif cmd == "proof":
-        _proof("--diff" in args)
+        if "--watch" in args:
+            try:
+                _watch()
+            except KeyboardInterrupt:
+                print()
+        else:
+            _proof("--diff" in args)
     elif cmd == "verify":
         _verify()
     elif cmd == "crash":
