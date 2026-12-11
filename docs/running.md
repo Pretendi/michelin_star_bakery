@@ -96,7 +96,7 @@ uv run kitchen reset                                  # terminate running orders
 diagrid workflow list --id michelin-brigade-dev                    # every run and station, with status
 diagrid workflow list --id michelin-brigade-dev --status running   # during the crash: still RUNNING with no process
 diagrid workflow get <run-id> --id michelin-brigade-dev            # the order's output: per-agent turns, suspensions, step runs
-diagrid workflow get <run-id>-pantry-turn1 --id michelin-brigade-dev | grep -o 'tool_name.\{4\}report_blocked.\{0,170\}' | head -1   # the LLM's own stop, as a recorded tool call
+diagrid workflow get <run-id>-pantry-turn1 --id michelin-brigade-dev | grep -o 'report_blocked[^{]*{[^}]*}' | grep args | head -1   # the LLM's own stop, as a recorded tool call
 ```
 
 In the Diagrid Console (catalyst.diagrid.io), go to **Monitor → Workflows** and open the run. It has the same instance ID before and after the crash, and the child workflows are listed per station (`<run>-oven`, `<run>-decorator-turn1`, …).
