@@ -248,16 +248,6 @@ function sidebar(snap) {
   document.getElementById("order").textContent = IDLE ? "Kitchen ready: click Restart simulation" :
     o.guests ? `Wedding croquembouche · ${o.guests} guests · ${o.target} puffs · v${o.version}` : "no order yet";
   document.getElementById("run").textContent = snap.run && !IDLE ? `run ${snap.run}` : "";
-  // One mechanism: every stop (an agent's own suspension, or a kill of the whole process) is an interruption
-  // that Diagrid resumes. Resumed = every interruption except the ones still waiting right now.
-  const kills = IDLE ? 0 : o.restarts || 0;
-  const selfStops = IDLE ? 0 : agents.reduce((sum, a) => sum + (a.waits || 0), 0);
-  const waitingNow = IDLE ? 0 : agents.filter((a) => a.state === "suspended").length;
-  const interrupted = selfStops + kills, down = document.getElementById("pulse").classList.contains("down");
-  const resumed = Math.max(0, interrupted - waitingNow - (down ? 1 : 0));
-  const lives = document.getElementById("lives");
-  lives.textContent = `⏸ interrupted ${interrupted}× · ♻ resumed ${resumed}×  (${selfStops} self-stops · ${kills} kill${kills === 1 ? "" : "s"})`;
-  lives.title = "Every stop, deliberate or a crash, is the same suspension, resumed by Diagrid";
   const agents = snap.nodes.filter((n) => n.labels.includes("Agent")).map((n) => n.props);
   const order = ["chef", "choux_piper", "oven", "creme", "filler", "pantry", "decorator", "front_of_house", "caramelier", "assembler"];
   agents.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -281,6 +271,31 @@ function sidebar(snap) {
       <td class="num">${a.llm_turns || 0}</td>
       <td class="num">${a.waits || 0}</td>
     </tr>`).join("");
+  // One mechanism: every stop (an agent's own suspension, or a kill of the whole process) is an interruption
+  // that Diagrid resumes. Resumed = every interruption except the ones still waiting right now.
+  const kills = IDLE ? 0 : o.restarts || 0;
+  const selfStops = IDLE ? 0 : agents.reduce((sum, a) => sum + (a.waits || 0), 0);
+  const waitingNow = IDLE ? 0 : agents.filter((a) => a.state === "suspended").length;
+  const interrupted = selfStops + kills, down = document.getElementById("pulse").classList.contains("down");
+  const resumed = Math.max(0, interrupted - waitingNow - (down ? 1 : 0));
+  const lives = document.getElementById("lives");
+  lives.textContent = `⏸ interrupted ${interrupted}× · ♻ resumed ${resumed}×  (${selfStops} self-stops · ${kills} kill${kills === 1 ? "" : "s"})`;
+  lives.title = "Every stop, deliberate or a crash, is the same suspension, resumed by Diagrid";
+  document.getElementById("rows").innerHTML += `
+    <tr class="${down ? "suspended" : ""}">
+      <td class="name">Kitchen process</td>
+      <td><span class="pill" style="background:${down ? css("--false") : css("--done")}">${down ? "💀 killed" : "alive"}</span></td>
+      <td>${kills ? "host failure" : ""}</td>
+      <td>${down ? "process dead; every workflow held by Diagrid" : kills ? `killed ${kills}×, restarted, same run resumed from Diagrid's history` : "runtime"}</td>
+      <td class="dg">${down ? "<b style='background:var(--suspended)'>held</b>waiting for the restart" : ""}</td>
+      <td class="num">—</td>
+      <td class="num">${kills}</td>
+    </tr>
+    <tr style="font-weight:800">
+      <td class="name">Total</td><td></td><td></td><td>every stop, deliberate or a kill, resumed by Diagrid: ${resumed} of ${interrupted}</td><td></td>
+      <td class="num">${agents.reduce((sum, a) => sum + (a.llm_turns || 0), 0)}</td>
+      <td class="num" style="color:var(--text)">${interrupted}</td>
+    </tr>`;
   document.getElementById("classes").innerHTML = CLASSES.map(([c, q]) => `
     <div class="${seen.has(c) ? "hit" : ""}">${seen.has(c) ? "●" : "○"} ${c.replace("_", " ")} <span class="q">${q}</span></div>
     <div class="n">${agents.filter((a) => a.state === "suspended" && a.cls === c).length || ""}</div>`).join("");
