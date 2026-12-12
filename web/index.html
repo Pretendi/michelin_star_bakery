@@ -214,7 +214,29 @@ function idleView(snap) {
   if (!snap.run) return true;
   return dg.run === snap.run && dg.workflows && dg.workflows.chef && dg.workflows.chef.status === "TERMINATED";
 }
+// Before any order exists the kitchen graph is empty: draw the brigade itself, idle and grey.
+const NAMES = { chef: "Chef de cuisine", choux_piper: "Choux piper", oven: "Oven", creme: "Crème pâtissière", filler: "Filler",
+  pantry: "Pantry", decorator: "Decorator", front_of_house: "Front of house", caramelier: "Caramelier", assembler: "Assembler" };
+const COND_LABELS = { oven_free: "Oven free", eggs_in_stock: "Eggs for the cream", thermometer_ok: "Candy thermometer works",
+  couple_replied: "The couple answered", nut_policy_known: "Nut policy known", gold_leaf_approved: "Gold leaf approved",
+  gold_leaf_in_stock: "Gold leaf in stock", puffs_piped: "All puffs piped", puffs_baked: "All puffs baked", puffs_cooled: "Puffs cooled",
+  cream_cooked: "Pastry cream cooked", cream_chilled: "Cream chilled", puffs_filled: "All puffs filled", decor_ready: "Base and decor ready",
+  caramel_ready: "Caramel ready", tower_built: "Tower built", process_alive: "Kitchen process alive" };
+function idleSnapshot() {
+  const nodes = Object.entries(NAMES).map(([id, name]) => ({ id: `idle-a-${id}`, labels: ["Agent"],
+    props: { id, name, state: "queued", cls: "", note: "ready", llm_turns: 0, waits: 0 } }));
+  for (const [name, label] of Object.entries(COND_LABELS))
+    nodes.push({ id: `idle-c-${name}`, labels: ["Condition"], props: { name, label, value: false } });
+  for (const name of ["egg supplier", "equipment supplier", "the couple"]) nodes.push({ id: `idle-p-${name}`, labels: ["Supplier"], props: { name } });
+  for (const name of ["timer", "runtime"]) nodes.push({ id: `idle-m-${name}`, labels: ["Machine"], props: { name } });
+  nodes.push({ id: "idle-r-oven", labels: ["Resource"], props: { name: "oven" } });
+  const rels = Object.keys(NAMES).filter((id) => id !== "chef")
+    .map((id) => ({ from: `idle-a-${id}`, to: "idle-a-chef", type: "CHILD_OF", props: {} }));
+  return { run: null, heartbeat: Date.now() / 1000, order: {}, nodes, rels };
+}
+
 function render(snap) {
+  if (!snap.nodes || !snap.nodes.length) snap = { ...idleSnapshot(), heartbeat: snap.heartbeat };
   IDLE = idleView(snap);
   if (IDLE) snap = { ...snap, nodes: snap.nodes.map((n) => n.labels.includes("Agent")
     ? { ...n, props: { ...n.props, state: "queued", cls: "", note: "ready", llm_turns: 0, waits: 0 } } : n) };
