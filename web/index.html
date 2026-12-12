@@ -89,7 +89,7 @@
   <h1>Agents that know when to quit</h1>
   <span class="meta" id="order">no order yet</span>
   <span class="meta" id="run"></span>
-  <span id="lives" title="Kitchen process killed and revived (Diagrid replay)">💀 killed 0× · ♻ revived 0×</span>
+  <span id="lives">⏸ interrupted 0× · ♻ resumed 0×</span>
   <span id="dgpulse" title="The table's Diagrid column is read live from Diagrid">Diagrid: …</span>
   <button id="replay" title="Start a fresh order and play the whole scenario">↺ Restart simulation</button>
   <span id="pulse">kitchen up</span>
@@ -248,8 +248,16 @@ function sidebar(snap) {
   document.getElementById("order").textContent = IDLE ? "Kitchen ready: click Restart simulation" :
     o.guests ? `Wedding croquembouche · ${o.guests} guests · ${o.target} puffs · v${o.version}` : "no order yet";
   document.getElementById("run").textContent = snap.run && !IDLE ? `run ${snap.run}` : "";
+  // One mechanism: every stop (an agent's own suspension, or a kill of the whole process) is an interruption
+  // that Diagrid resumes. Resumed = every interruption except the ones still waiting right now.
   const kills = IDLE ? 0 : o.restarts || 0;
-  document.getElementById("lives").textContent = `💀 killed ${kills}× · ♻ revived ${kills}×`;
+  const selfStops = IDLE ? 0 : agents.reduce((sum, a) => sum + (a.waits || 0), 0);
+  const waitingNow = IDLE ? 0 : agents.filter((a) => a.state === "suspended").length;
+  const interrupted = selfStops + kills, down = document.getElementById("pulse").classList.contains("down");
+  const resumed = Math.max(0, interrupted - waitingNow - (down ? 1 : 0));
+  const lives = document.getElementById("lives");
+  lives.textContent = `⏸ interrupted ${interrupted}× · ♻ resumed ${resumed}×  (${selfStops} self-stops · ${kills} kill${kills === 1 ? "" : "s"})`;
+  lives.title = "Every stop, deliberate or a crash, is the same suspension, resumed by Diagrid";
   const agents = snap.nodes.filter((n) => n.labels.includes("Agent")).map((n) => n.props);
   const order = ["chef", "choux_piper", "oven", "creme", "filler", "pantry", "decorator", "front_of_house", "caramelier", "assembler"];
   agents.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
