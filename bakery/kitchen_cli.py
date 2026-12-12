@@ -27,7 +27,6 @@ import re
 import sys
 import time
 import uuid
-from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -215,10 +214,47 @@ def _verify() -> None:
     sys.exit(1 if failed else 0)
 
 
+DEMO_SCRIPT = os.environ.get("KITCHEN_DEMO_SCRIPT", "scripts/demo_fast.sh")
+_demo = None  # the demo run started from the page, if any
+
+
 def _ui(port: int = 8080) -> None:
-    handler = partial(SimpleHTTPRequestHandler, directory=str(WEB))
-    print(f"kitchen graph on http://localhost:{port}/")
-    ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+    """Serve the pages, plus POST /api/replay: start the demo script (one run at a time), from a button."""
+    import subprocess
+
+    root = WEB.parent
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(WEB), **kw)
+
+        def _json(self, code: int, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if self.path.startswith("/api/replay"):
+                return self._json(200, {"running": _demo is not None and _demo.poll() is None, "script": DEMO_SCRIPT})
+            return super().do_GET()
+
+        def do_POST(self):
+            global _demo
+            if not self.path.startswith("/api/replay"):
+                return self._json(404, {"error": "not found"})
+            if _demo is not None and _demo.poll() is None:
+                return self._json(409, {"running": True, "error": "a demo run is already going"})
+            log = open(root / "data" / "demo_run.log", "w")
+            _demo = subprocess.Popen(["bash", str(root / DEMO_SCRIPT)], cwd=root, stdout=log, stderr=subprocess.STDOUT,
+                                     start_new_session=True)
+            print(f"demo started from the page: {DEMO_SCRIPT} (pid {_demo.pid})", flush=True)
+            return self._json(202, {"running": True, "script": DEMO_SCRIPT})
+
+    print(f"kitchen graph on http://localhost:{port}/  (Restart button runs {DEMO_SCRIPT})")
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 
 def main() -> None:
