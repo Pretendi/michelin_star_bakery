@@ -40,6 +40,10 @@
   #table td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
   #table tr.suspended td { background: #16223f; }
   #table td.name { font-weight: 700; white-space: nowrap; }
+  #table td.dg { font-size: 13px; color: #b9cdff; min-width: 230px; }
+  #table td.dg b { display: inline-block; font-size: 12px; padding: 0 7px; border-radius: 999px; color: #0f1115; margin-right: 4px; }
+  #lives { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #3b1d20; color: #ffd6d8; }
+  #dgpulse { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #19264a; color: #b9cdff; }
   #table td.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
   .pill { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 9px; border-radius: 999px; color: #0f1115; white-space: nowrap; }
   #offline { position: absolute; inset: auto 16px 16px 16px; display: none; padding: 10px 14px; border-radius: 8px;
@@ -85,6 +89,8 @@
   <h1>Agents that know when to quit</h1>
   <span class="meta" id="order">no order yet</span>
   <span class="meta" id="run"></span>
+  <span id="lives" title="Kitchen process killed and revived (Diagrid replay)">💀 killed 0× · ♻ revived 0×</span>
+  <span id="dgpulse" title="The table's Diagrid column is read live from Diagrid">Diagrid: …</span>
   <button id="replay" title="Start a fresh order and play the whole scenario">↺ Restart simulation</button>
   <span id="pulse">kitchen up</span>
 </header>
@@ -95,7 +101,7 @@
     <div id="alert"><div class="big"></div><div class="small"></div></div>
     <div id="offline">Kitchen process down: process_alive = false. Every agent's state is in Diagrid; waiting for the restart…</div></div>
   <div id="table"><table>
-    <thead><tr><th>Agent</th><th>State</th><th>Why it stopped</th><th>Waiting on / doing</th><th>Turns</th><th>Stops</th></tr></thead>
+    <thead><tr><th>Agent</th><th>State</th><th>Why it stopped</th><th>Waiting on / doing</th><th>Diagrid workflow (live)</th><th>Turns</th><th>Stops</th></tr></thead>
     <tbody id="rows"></tbody>
   </table></div>
   </div>
@@ -224,6 +230,8 @@ function sidebar(snap) {
   const o = snap.order || {};
   document.getElementById("order").textContent = o.guests ? `Wedding croquembouche · ${o.guests} guests · ${o.target} puffs · v${o.version}` : "no order yet";
   document.getElementById("run").textContent = snap.run ? `run ${snap.run}` : "";
+  const kills = o.restarts || 0;
+  document.getElementById("lives").textContent = `💀 killed ${kills}× · ♻ revived ${kills}×`;
   const agents = snap.nodes.filter((n) => n.labels.includes("Agent")).map((n) => n.props);
   const order = ["chef", "choux_piper", "oven", "creme", "filler", "pantry", "decorator", "front_of_house", "caramelier", "assembler"];
   agents.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -243,6 +251,7 @@ function sidebar(snap) {
       <td><span class="pill" style="background:${css(`--${a.state}`) || css("--queued")}">${STATE_LABEL[a.state] || esc(a.state)}</span></td>
       <td>${a.state === "suspended" && a.cls ? esc(a.cls) : a.cls === "revision" ? "revision" : ""}</td>
       <td>${esc(a.note || "")}</td>
+      <td class="dg">${dgCell(a.id)}</td>
       <td class="num">${a.llm_turns || 0}</td>
       <td class="num">${a.waits || 0}</td>
     </tr>`).join("");
@@ -305,6 +314,25 @@ async function poll() {
   setTimeout(poll, 700);
 }
 poll();
+
+// Diagrid's own view of every workflow, fetched by the page server, shown in the table.
+let dg = { workflows: {} };
+const DG_COLOR = { RUNNING: "var(--suspended)", COMPLETED: "var(--done)", FAILED: "var(--false)", TERMINATED: "var(--queued)" };
+function dgCell(id) {
+  const w = dg.workflows[id];
+  if (!w) return '<span style="color:var(--muted)">—</span>';
+  return `<b style="background:${DG_COLOR[w.status] || "var(--queued)"}">${esc(w.status)}</b>${esc(w.custom || "")}`;
+}
+async function pollDiagrid() {
+  try {
+    dg = await (await fetch("api/diagrid", { cache: "no-store" })).json();
+    const el = document.getElementById("dgpulse");
+    const n = Object.values(dg.workflows || {}).filter((w) => w.status === "RUNNING").length;
+    el.textContent = dg.ok ? `Diagrid: ${n} workflow${n === 1 ? "" : "s"} running` : `Diagrid: holding ${n} workflows (worker down)`;
+  } catch (e) { document.getElementById("dgpulse").style.display = "none"; }
+  setTimeout(pollDiagrid, 2000);
+}
+pollDiagrid();
 
 // The Restart button: asks the page server to start the demo script (one run at a time).
 const replayBtn = document.getElementById("replay");

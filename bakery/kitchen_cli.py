@@ -228,6 +228,14 @@ def _ui(port: int = 8080) -> None:
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=str(WEB), **kw)
 
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")  # the pages change during the event: never serve a stale copy
+            super().end_headers()
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")  # never serve a stale page during the event
+            super().end_headers()
+
         def _json(self, code: int, body: dict) -> None:
             data = json.dumps(body).encode()
             self.send_response(code)
@@ -237,6 +245,8 @@ def _ui(port: int = 8080) -> None:
             self.wfile.write(data)
 
         def do_GET(self):
+            if self.path.startswith("/api/diagrid"):
+                return self._json(200, diagrid)
             if self.path.startswith("/api/replay"):
                 return self._json(200, {"running": _demo is not None and _demo.poll() is None, "script": DEMO_SCRIPT})
             return super().do_GET()
@@ -253,6 +263,36 @@ def _ui(port: int = 8080) -> None:
             print(f"demo started from the page: {DEMO_SCRIPT} (pid {_demo.pid})", flush=True)
             return self._json(202, {"running": True, "script": DEMO_SCRIPT})
 
+    diagrid: dict = {"ok": False, "run": None, "workflows": {}, "at": 0}
+
+    def poll_diagrid() -> None:
+        """Every 2 s: each station's workflow as Diagrid sees it (status + custom status)."""
+        from .brigade import STATIONS
+
+        client = None
+        while True:
+            try:
+                client = client or _client()
+                run = json.loads(SNAPSHOT_PATH.read_text()).get("run")
+                wfs = {}
+                for sid in ["chef", *STATIONS]:
+                    best = None
+                    for wid in ([run] if sid == "chef" else [f"{run}-{sid}", f"{run}-{sid}-r2", f"{run}-{sid}-r3"]):
+                        st = client.get_workflow_state(wid, fetch_payloads=True)
+                        if st is None:
+                            break
+                        best = {"id": wid, "status": st.runtime_status.name,
+                                "custom": (st.serialized_custom_status or "").strip('"')}
+                    if best:
+                        wfs[sid] = best
+                diagrid.update(ok=True, run=run, workflows=wfs, at=time.time(), error=None)
+            except Exception as e:
+                diagrid.update(ok=False, at=time.time(), error=str(e).splitlines()[0][:120])
+            time.sleep(2)
+
+    import threading
+
+    threading.Thread(target=poll_diagrid, daemon=True).start()
     print(f"kitchen graph on http://localhost:{port}/  (Restart button runs {DEMO_SCRIPT})")
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
