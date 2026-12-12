@@ -16,6 +16,15 @@
   header { display: flex; gap: 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
   header .meta { color: var(--muted); font-size: 13px; }
+  #alert { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.9); z-index: 5; opacity: 0;
+           pointer-events: none; transition: opacity .25s, transform .25s; max-width: 80%; text-align: center;
+           padding: 22px 34px; border-radius: 16px; border: 2px solid; box-shadow: 0 12px 50px rgba(0,0,0,.6); }
+  #alert.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #alert.host { background: #3b1d20; border-color: var(--false); color: #ffd6d8; }
+  #alert.fault { background: #3a2a12; border-color: var(--working); color: #ffe3b3; }
+  #alert.ok { background: #173826; border-color: var(--done); color: #c9f5da; }
+  #alert .big { font-size: 34px; font-weight: 800; letter-spacing: .01em; margin-bottom: 6px; }
+  #alert .small { font-size: 18px; font-weight: 600; }
   #replay { margin-left: auto; font: inherit; font-size: 13px; font-weight: 700; color: var(--text); background: #19264a;
             border: 1px solid #2c4a8f; border-radius: 999px; padding: 3px 14px; cursor: pointer; }
   #replay:disabled { opacity: .55; cursor: default; }
@@ -83,6 +92,7 @@
   <div class="left">
   <div id="graph">
     <div id="labels"></div>
+    <div id="alert"><div class="big"></div><div class="small"></div></div>
     <div id="offline">Kitchen process down: process_alive = false. Every agent's state is in Diagrid; waiting for the restart…</div></div>
   <div id="table"><table>
     <thead><tr><th>Agent</th><th>State</th><th>Why it stopped</th><th>Waiting on / doing</th><th>Turns</th><th>Stops</th></tr></thead>
@@ -251,6 +261,33 @@ function sidebar(snap) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// A big popup for the failures judges care about: a host failure (the process died) and a fault (broken equipment).
+const alertEl = document.getElementById("alert");
+let alertTimer = null, lastSeq = null, alertRun = null, wasDownForAlert = false;
+window.popup = popup;
+function popup(kind, big, small, ms = 5500) {
+  alertEl.className = `${kind} on`;
+  alertEl.querySelector(".big").textContent = big;
+  alertEl.querySelector(".small").textContent = small;
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => alertEl.classList.remove("on"), ms);
+}
+function checkAlerts(snap, down) {
+  if (down && !wasDownForAlert) popup("host", "⚡ HOST FAILURE: kitchen process killed",
+    "Every agent's state is safe in Diagrid. Waiting for the restart…", 60000);
+  if (!down && wasDownForAlert) popup("ok", "✓ RECOVERED", "Same run resumed from Diagrid's history: nothing redone, every agent still waiting on the same thing.");
+  wasDownForAlert = down;
+  const logs = snap.nodes.filter((n) => n.labels.includes("Suspension")).map((n) => n.props);
+  const maxSeq = logs.reduce((m, l) => Math.max(m, l.seq || 0), 0);
+  if (snap.run !== alertRun || lastSeq === null) { alertRun = snap.run; lastSeq = maxSeq; return; }   // only new events
+  for (const l of logs.filter((l) => l.seq > lastSeq).sort((a, b) => a.seq - b.seq)) {
+    const who = (snap.nodes.find((n) => n.labels.includes("Agent") && n.props.id === l.agent) || { props: { name: l.agent } }).props.name;
+    if (l.cls === "fault") popup("fault", `🔧 FAULT: ${who} refuses to start`, l.note.startsWith("waiting on") ? `The candy thermometer is broken (${l.note}). It re-checks on a timer, at zero tokens.` : l.note);
+    if (l.cls === "host_failure" && !down) popup("ok", "✓ RECOVERED from a host failure", "Same run resumed from Diagrid's history: nothing redone, every agent still waiting on the same thing.");
+  }
+  lastSeq = Math.max(lastSeq, maxSeq);
+}
+
 async function poll() {
   try {
     const res = await fetch(`graph.json?t=${Date.now()}`, { cache: "no-store" });
@@ -262,6 +299,7 @@ async function poll() {
       document.getElementById("pulse").classList.toggle("down", down);
       document.getElementById("offline").classList.toggle("on", down);
       render(snap);
+      checkAlerts(snap, down);
     }
   } catch (e) { /* keep the last picture */ }
   setTimeout(poll, 700);
