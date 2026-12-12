@@ -177,6 +177,14 @@ function place(n) {
 
 function nodeStyle(n) {
   const p = n.props, L = n.labels;
+  if (IDLE && !L.includes("Agent")) {
+    const s = nodeStyleLive(n);
+    return s && { ...s, color: css("--queued") };
+  }
+  return nodeStyleLive(n);
+}
+function nodeStyleLive(n) {
+  const p = n.props, L = n.labels;
   if (L.includes("Agent")) {
     labelText.set(n.id, { cls: "agent", html: esc(p.name) + (p.state === "suspended" && p.cls ? `<small>⏸ ${esc(p.cls)}</small>` : "") });
     return { size: (p.id === "chef" ? 1.25 : 1) * AGENT_SIZE, color: css(`--${p.state}`) || css("--queued") };
@@ -192,6 +200,7 @@ function nodeStyle(n) {
 
 function relStyle(r) {
   const base = { id: `${r.from}-${r.type}-${r.to}`, from: r.from, to: r.to };
+  if (IDLE && (r.type === "WAITS_ON" || r.type === "HELD_BY")) return null;
   if (r.type === "WAITS_ON") return { ...base, color: css("--suspended"), width: 3, captions: [{ value: "waits on" }] };
   if (r.type === "HELD_BY") return { ...base, color: css("--resource"), width: 3, captions: [{ value: "held by" }] };
   if (r.type === "CONTROLS") return { ...base, color: "#3a4150", width: 1 };
@@ -200,7 +209,15 @@ function relStyle(r) {
 }
 
 let shownNodes = new Set(), shownRels = new Set();
+let IDLE = false;   // the shown order was terminated (reset): draw a clean, grey kitchen
+function idleView(snap) {
+  if (!snap.run) return true;
+  return dg.run === snap.run && dg.workflows && dg.workflows.chef && dg.workflows.chef.status === "TERMINATED";
+}
 function render(snap) {
+  IDLE = idleView(snap);
+  if (IDLE) snap = { ...snap, nodes: snap.nodes.map((n) => n.labels.includes("Agent")
+    ? { ...n, props: { ...n.props, state: "queued", cls: "", note: "ready", llm_turns: 0, waits: 0 } } : n) };
   if (snap.run !== lastRun) {   // a new order: start the picture over
     nvl.removeNodesWithIds([...shownNodes]); shownNodes = new Set(); shownRels = new Set(); seen.clear(); lastRun = snap.run;
   }
@@ -228,15 +245,16 @@ function render(snap) {
 
 function sidebar(snap) {
   const o = snap.order || {};
-  document.getElementById("order").textContent = o.guests ? `Wedding croquembouche · ${o.guests} guests · ${o.target} puffs · v${o.version}` : "no order yet";
-  document.getElementById("run").textContent = snap.run ? `run ${snap.run}` : "";
-  const kills = o.restarts || 0;
+  document.getElementById("order").textContent = IDLE ? "Kitchen ready: click Restart simulation" :
+    o.guests ? `Wedding croquembouche · ${o.guests} guests · ${o.target} puffs · v${o.version}` : "no order yet";
+  document.getElementById("run").textContent = snap.run && !IDLE ? `run ${snap.run}` : "";
+  const kills = IDLE ? 0 : o.restarts || 0;
   document.getElementById("lives").textContent = `💀 killed ${kills}× · ♻ revived ${kills}×`;
   const agents = snap.nodes.filter((n) => n.labels.includes("Agent")).map((n) => n.props);
   const order = ["chef", "choux_piper", "oven", "creme", "filler", "pantry", "decorator", "front_of_house", "caramelier", "assembler"];
   agents.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   for (const a of agents) if (a.cls) seen.add(a.cls);
-  for (const n of snap.nodes) if (n.labels.includes("Suspension")) seen.add(n.props.cls);
+  if (!IDLE) for (const n of snap.nodes) if (n.labels.includes("Suspension")) seen.add(n.props.cls);
   if (wasDown) seen.add("host_failure");
   document.getElementById("stations").innerHTML = agents.map((a) => `
     <div class="station">
@@ -259,7 +277,7 @@ function sidebar(snap) {
     <div class="${seen.has(c) ? "hit" : ""}">${seen.has(c) ? "●" : "○"} ${c.replace("_", " ")} <span class="q">${q}</span></div>
     <div class="n">${agents.filter((a) => a.state === "suspended" && a.cls === c).length || ""}</div>`).join("");
   const batches = {};
-  for (const n of snap.nodes) if (n.labels.includes("Batch")) batches[n.props.kind] = (batches[n.props.kind] || 0) + 1;
+  if (!IDLE) for (const n of snap.nodes) if (n.labels.includes("Batch")) batches[n.props.kind] = (batches[n.props.kind] || 0) + 1;
   const turns = agents.reduce((s, a) => s + (a.llm_turns || 0), 0);
   const waits = agents.reduce((s, a) => s + (a.waits || 0), 0);
   const runs = agents.reduce((s, a) => s + (a.step_runs || 0), 0);
@@ -319,7 +337,7 @@ poll();
 let dg = { workflows: {} };
 const DG_COLOR = { RUNNING: "var(--suspended)", COMPLETED: "var(--done)", FAILED: "var(--false)", TERMINATED: "var(--queued)" };
 function dgCell(id) {
-  const w = dg.workflows[id];
+  const w = IDLE ? null : dg.workflows[id];
   if (!w) return '<span style="color:var(--muted)">—</span>';
   return `<b style="background:${DG_COLOR[w.status] || "var(--queued)"}">${esc(w.status)}</b>${esc(w.custom || "")}`;
 }
