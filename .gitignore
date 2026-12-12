@@ -21,3 +21,4 @@ docs/video_script.md
 docs/*.jpeg
 # Runtime output
 data/proof/
+docs/feedback/
