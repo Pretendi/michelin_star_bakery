@@ -19,18 +19,27 @@
   #pulse { margin-left: auto; font-weight: 600; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #1d3b2a; color: var(--done); }
   #pulse.down { background: #3b1d20; color: var(--false); }
   main { display: grid; grid-template-columns: 1fr 340px; height: calc(100vh - 49px); }
-  #graph { position: relative; min-height: 360px; }
+  .left { display: flex; flex-direction: column; min-height: 0; }
+  #graph { position: relative; min-height: 360px; flex: 1 1 58%; }
+  #table { flex: 0 0 auto; max-height: 42%; overflow: auto; border-top: 1px solid var(--line); background: var(--panel); }
+  #table table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  #table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-size: 12px; text-transform: uppercase;
+              letter-spacing: .07em; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  #table td { padding: 6px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #table tr.suspended td { background: #16223f; }
+  #table td.name { font-weight: 700; white-space: nowrap; }
+  #table td.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+  .pill { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 9px; border-radius: 999px; color: #0f1115; white-space: nowrap; }
   #offline { position: absolute; inset: 16px 16px auto 16px; display: none; padding: 10px 14px; border-radius: 8px;
              background: #3b1d20; color: #ffd6d8; border: 1px solid #6b2a2f; font-weight: 600; z-index: 2; }
   #offline.on { display: block; }
   #labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
   #labels div { position: absolute; transform: translate(-50%, 0); white-space: nowrap; text-align: center;
                 font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 6px #000; color: var(--text); line-height: 1.15; }
-  #labels .agent { font-size: 17px; transform: translate(-50%, -50%); }
+  #labels .agent { font-size: 15px; transform: translate(-50%, -50%); }
   #labels .agent small { display: block; font-size: 13px; font-weight: 700; color: #b9cdff; }
   #labels .world { font-size: 13px; font-weight: 600; color: #cfd5e1; }
-  #legend { position: absolute; left: 12px; bottom: 12px; z-index: 2; background: rgba(23,26,33,.92); border: 1px solid var(--line);
-            border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.5; display: grid; grid-template-columns: auto auto; gap: 2px 18px; }
+  #legend { font-size: 12px; line-height: 1.5; display: grid; grid-template-columns: auto auto; gap: 2px 14px; }
   #legend h4 { grid-column: 1 / -1; margin: 4px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   #legend h4:first-child { margin-top: 0; }
   #legend span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -38,7 +47,6 @@
   #legend i.pill { width: 16px; height: 9px; border-radius: 5px; }
   #legend i.line { width: 18px; height: 0; border-radius: 0; border-top: 3px solid; }
   #legend i.thin { border-top-width: 1px; }
-  @media (max-width: 800px) { #legend { position: static; margin: 8px; } }
   aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px 16px; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 16px 0 8px; }
   .station { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -54,6 +62,7 @@
   .stats b { color: var(--text); }
   @media (max-width: 800px) {
     main { grid-template-columns: 1fr; height: auto; }
+    #table { max-height: none; }
     #graph { height: 60vh; }
     aside { border-left: 0; border-top: 1px solid var(--line); }
   }
@@ -67,8 +76,17 @@
   <span id="pulse">kitchen up</span>
 </header>
 <main>
+  <div class="left">
   <div id="graph">
     <div id="labels"></div>
+    <div id="offline">Kitchen process down: process_alive = false. Every agent's state is in Diagrid; waiting for the restart…</div></div>
+  <div id="table"><table>
+    <thead><tr><th>Agent</th><th>State</th><th>Why it stopped</th><th>Waiting on / doing</th><th>Turns</th><th>Stops</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  </div>
+  <aside>
+    <h2>Legend</h2>
     <div id="legend" aria-label="Legend">
       <h4>Agents</h4>
       <span><i style="background:var(--queued)"></i>queued</span>
@@ -89,8 +107,6 @@
       <span><i class="line" style="border-color:var(--resource)"></i>held by</span>
       <span><i class="line thin" style="border-color:#5a6272"></i>controls / reports to</span>
     </div>
-    <div id="offline">Kitchen process down: process_alive = false. Every agent's state is in Diagrid; waiting for the restart…</div></div>
-  <aside>
     <h2>Brigade</h2>
     <div id="stations"></div>
     <h2>Why agents stopped</h2>
@@ -115,9 +131,29 @@ let wasDown = false;
 let lastRun = null;
 
 const nvl = new NVL(document.getElementById("graph"), [], [], {
-  renderer: "canvas", disableTelemetry: true, disableWebWorkers: true, layout: "forceDirected",
+  renderer: "canvas", disableTelemetry: true, disableWebWorkers: true, layout: "free",
   initialZoom: 0.9, minZoom: 0.2, maxZoom: 3,
 });
+
+// A fixed radial layout: the chef in the centre, stations around it, then conditions, then the world.
+// No physics, so nothing overlaps and nothing moves between updates.
+const STATION_ORDER = ["choux_piper", "oven", "creme", "filler", "caramelier", "assembler", "decorator", "front_of_house", "pantry"];
+const COND_ORDER = ["puffs_piped", "oven_free", "puffs_baked", "puffs_cooled", "eggs_in_stock", "cream_cooked", "cream_chilled",
+  "puffs_filled", "thermometer_ok", "caramel_ready", "tower_built", "gold_leaf_in_stock", "decor_ready", "nut_policy_known",
+  "couple_replied", "gold_leaf_approved", "process_alive"];
+const OUTER_ORDER = ["oven", "egg supplier", "timer", "equipment supplier", "the couple", "runtime", "order"];
+const WIDE = 2.3;   // the graph area is wide and short: stretch each ring into an ellipse
+const ring = (i, n, r, offset = -90) => {
+  const a = ((offset + (360 * i) / n) * Math.PI) / 180;
+  return { x: Math.round(WIDE * r * Math.cos(a)), y: Math.round(r * Math.sin(a)) };
+};
+function place(n) {
+  const p = n.props, L = n.labels;
+  if (L.includes("Agent")) return p.id === "chef" ? { x: 0, y: 0 } : ring(STATION_ORDER.indexOf(p.id), STATION_ORDER.length, 470, -70);
+  if (L.includes("Condition")) return ring(Math.max(0, COND_ORDER.indexOf(p.name)), COND_ORDER.length, 720);
+  const key = L.includes("Order") ? "order" : p.name;
+  return ring(Math.max(0, OUTER_ORDER.indexOf(key)), OUTER_ORDER.length, 900, -50);
+}
 
 function nodeStyle(n) {
   const p = n.props, L = n.labels;
@@ -147,12 +183,11 @@ let shownNodes = new Set(), shownRels = new Set();
 function render(snap) {
   if (snap.run !== lastRun) {   // a new order: start the picture over
     nvl.removeNodesWithIds([...shownNodes]); shownNodes = new Set(); shownRels = new Set(); seen.clear(); lastRun = snap.run;
-    nvl.setLayout("forceDirected");   // lay the new order out, then freeze it (below)
   }
   const nodes = [], ids = new Set();
   for (const n of snap.nodes) {
     const s = nodeStyle(n);
-    if (s) { nodes.push({ id: n.id, ...s }); ids.add(n.id); }
+    if (s) { nodes.push({ id: n.id, ...s, ...place(n) }); ids.add(n.id); }
   }
   const rels = [], rids = new Set();
   for (const r of snap.rels) {
@@ -167,11 +202,7 @@ function render(snap) {
   const fresh = nodes.some((n) => !shownNodes.has(n.id));
   nvl.addAndUpdateElementsInGraph(nodes, rels);
   shownNodes = ids; shownRels = rids;
-  if (fresh) {
-    // Let the force layout settle, then freeze it: the picture holds still while states change.
-    setTimeout(() => nvl.fit([...ids]), 600);
-    setTimeout(() => { nvl.setLayout("free"); nvl.fit([...ids]); }, 3500);
-  }
+  if (fresh) setTimeout(() => nvl.fit([...ids]), 300);
   sidebar(snap);
 }
 
@@ -191,6 +222,16 @@ function sidebar(snap) {
       <div><div class="name">${a.name}</div><div class="note">${esc(a.note || a.state)}</div></div>
       ${a.cls ? `<span class="badge">${a.cls}</span>` : ""}
     </div>`).join("");
+  const STATE_LABEL = { suspended: "⏸ self-hibernated", thinking: "asking its LLM", waking: "waking", working: "working", done: "✓ done", queued: "queued" };
+  document.getElementById("rows").innerHTML = agents.map((a) => `
+    <tr class="${a.state}">
+      <td class="name">${esc(a.name)}</td>
+      <td><span class="pill" style="background:${css(`--${a.state}`) || css("--queued")}">${STATE_LABEL[a.state] || esc(a.state)}</span></td>
+      <td>${a.state === "suspended" && a.cls ? esc(a.cls) : a.cls === "revision" ? "revision" : ""}</td>
+      <td>${esc(a.note || "")}</td>
+      <td class="num">${a.llm_turns || 0}</td>
+      <td class="num">${a.waits || 0}</td>
+    </tr>`).join("");
   document.getElementById("classes").innerHTML = CLASSES.map(([c, q]) => `
     <div class="${seen.has(c) ? "hit" : ""}">${seen.has(c) ? "●" : "○"} ${c.replace("_", " ")} <span class="q">${q}</span></div>
     <div class="n">${agents.filter((a) => a.state === "suspended" && a.cls === c).length || ""}</div>`).join("");
